@@ -13,6 +13,7 @@ from ..services.routing import (
     build_route_metrics,
     is_cafe_stop,
     is_restaurant_stop,
+    is_support_stop,
     nearest_neighbor_route,
 )
 from ..services.weather import WeatherUpstreamError, fetch_weather
@@ -183,6 +184,108 @@ def extend_route_with_candidates(route, candidates, target_count):
     return route + remaining[: max(0, target_count - len(route))]
 
 
+def _is_support_interest(interest):
+    return interest.strip().lower() in {
+        "cafe",
+        "cafes",
+        "kafe",
+        "kahve",
+        "coffee",
+        "restaurant",
+        "restaurants",
+        "restoran",
+        "yemek",
+        "food",
+        "bar",
+        "bars",
+        "nightlife",
+    }
+
+
+def _only_support_requested(interests):
+    normalized_interests = [interest.strip().lower() for interest in interests or []]
+    return bool(normalized_interests) and all(
+        _is_support_interest(interest) for interest in normalized_interests
+    )
+
+
+def _rank_core_place(place):
+    return (
+        0 if place.is_landmark else 1,
+        -(place.score or 0),
+        place.name.casefold(),
+    )
+
+
+def build_alternative_candidate_pool(primary_route, alternative_places, target_count, interests):
+    if _only_support_requested(interests):
+        return alternative_places[:]
+
+    alternative_main_places = [
+        place for place in alternative_places if not is_support_stop(place)
+    ]
+    min_main_count = min(target_count, max(1, round(target_count * 0.7)))
+
+    if len(alternative_main_places) >= min_main_count:
+        return alternative_places[:]
+
+    primary_core_places = sorted(
+        [place for place in primary_route if not is_support_stop(place)],
+        key=_rank_core_place,
+    )
+    max_primary_overlap = max(1, target_count // 3)
+    needed_core_places = min_main_count - len(alternative_main_places)
+    borrowed_primary_places = primary_core_places[: min(max_primary_overlap, needed_core_places)]
+
+    candidate_pool = alternative_places[:]
+    existing_keys = {place_key(place) for place in candidate_pool}
+    for place in borrowed_primary_places:
+        if place_key(place) in existing_keys:
+            continue
+        existing_keys.add(place_key(place))
+        candidate_pool.append(place)
+
+    return candidate_pool
+
+
+def balance_alternative_route(route, candidates, target_count, interests):
+    if _only_support_requested(interests):
+        return extend_route_with_candidates(route, candidates, target_count)
+
+    max_support_count = max(1, target_count - max(1, round(target_count * 0.7)))
+    balanced_route = []
+    support_count = 0
+
+    for place in route:
+        if is_support_stop(place):
+            if support_count >= max_support_count:
+                continue
+            support_count += 1
+        balanced_route.append(place)
+
+    selected_keys = {place_key(place) for place in balanced_route}
+    remaining = [
+        place for place in candidates if place_key(place) not in selected_keys
+    ]
+    remaining.sort(
+        key=lambda place: (
+            1 if is_support_stop(place) else 0,
+            *_rank_core_place(place),
+        )
+    )
+
+    for place in remaining:
+        if len(balanced_route) >= target_count:
+            break
+        if is_support_stop(place):
+            if support_count >= max_support_count:
+                continue
+            support_count += 1
+        balanced_route.append(place)
+
+    return balanced_route
+
+
 @router.post("/plan", response_model=PlanResponse)
 def create_plan(req: PlanRequest):
     if not req.city:
@@ -229,14 +332,27 @@ def create_plan(req: PlanRequest):
     alternatives = []
 
     if len(alternative_places) > 2:
-        alternative_selected, _ = build_practical_route(
-            alternative_places, req.interests, req.days, req.intensity, weather, req.start_date
-        )
         target_alternative_stops = min(len(route), len(alternative_places))
-        alternative_selected = extend_route_with_candidates(
-            alternative_selected,
+        alternative_candidate_pool = build_alternative_candidate_pool(
+            route,
             alternative_places,
             target_alternative_stops,
+            req.interests,
+        )
+        alternative_selected, _ = build_practical_route(
+            alternative_candidate_pool,
+            req.interests,
+            req.days,
+            req.intensity,
+            weather,
+            req.start_date,
+        )
+        target_alternative_stops = min(len(route), len(alternative_candidate_pool))
+        alternative_selected = balance_alternative_route(
+            alternative_selected,
+            alternative_candidate_pool,
+            target_alternative_stops,
+            req.interests,
         )
         alternative_route = nearest_neighbor_route(alternative_selected)
         primary_signature = [place_key(place) for place in route]
