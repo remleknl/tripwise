@@ -1,0 +1,42 @@
+:root {
+  font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  color: #203026;
+  background:
+    radial-gradient(circle at top, rgba(252, 206, 122, 0.55), transparent 34%),
+    linear-gradient(180deg, #ebe1cb 0%, #e4edd8 48%, #d5e8df 100%);
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: inherit;
+}
+
+h1 {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+button {
+  border-radius: 8px;
+  font-size: 1em;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+
+button:hover {
+  transform: translateY(-1px);
+}
+
+* {
+  box-sizing: border-box;
+}
