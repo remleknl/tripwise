@@ -244,7 +244,7 @@ const INTEREST_OPTIONS = [
   { value: "parks", label: "Parklar" },
   { value: "cafes", label: "Kafeler" },
   { value: "restaurants", label: "Restoranlar" },
-  { value: "shopping", label: "Alisveris" },
+  { value: "shopping", label: "Alışveriş" },
   { value: "art", label: "Sanat" },
 ];
 
