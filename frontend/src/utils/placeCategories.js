@@ -60,6 +60,81 @@ const GENERIC_CATEGORY_KEYS = new Set([
   "tourism",
 ]);
 
+const CATEGORY_ACCENTS = [
+  {
+    match: ["museum", "art", "gallery", "culture"],
+    tone: "rose",
+    label: "Kültür",
+    colors: {
+      soft: "#FDECEC",
+      border: "#F3C8C8",
+      text: "#A23A3A",
+      marker: "#E76F51",
+      markerFill: "#FAD1C7",
+    },
+  },
+  {
+    match: ["historic", "heritage", "monument", "memorial", "castle", "tower", "landmark"],
+    tone: "amber",
+    label: "Tarih",
+    colors: {
+      soft: "#FFF4E5",
+      border: "#F4D4A2",
+      text: "#9A6700",
+      marker: "#E9A227",
+      markerFill: "#FBE2AA",
+    },
+  },
+  {
+    match: ["park", "natural", "nature", "garden", "beach", "camping"],
+    tone: "green",
+    label: "Doğa",
+    colors: {
+      soft: "#EBF7F1",
+      border: "#B8DEC8",
+      text: "#2D6A4F",
+      marker: "#40916C",
+      markerFill: "#BFE3D2",
+    },
+  },
+  {
+    match: ["cafe", "restaurant", "bar", "pub", "ice_cream", "fast_food", "catering"],
+    tone: "plum",
+    label: "Yeme İçme",
+    colors: {
+      soft: "#F4EEFA",
+      border: "#D8C7EA",
+      text: "#6B4E9B",
+      marker: "#8E6CCF",
+      markerFill: "#D9CBF2",
+    },
+  },
+  {
+    match: ["shopping", "commercial", "mall"],
+    tone: "blue",
+    label: "Alışveriş",
+    colors: {
+      soft: "#EAF3FF",
+      border: "#BFD7F8",
+      text: "#245C9F",
+      marker: "#4D96FF",
+      markerFill: "#CFE2FF",
+    },
+  },
+  {
+    match: ["airport", "station", "transport", "bus"],
+    tone: "slate",
+    label: "Ulaşım",
+    colors: {
+      soft: "#EEF1F4",
+      border: "#CDD5DF",
+      text: "#49566A",
+      marker: "#64748B",
+      markerFill: "#D8E0EA",
+    },
+  },
+];
+
 function titleCase(raw) {
   return raw
     .split(/[_\s-]+/)
@@ -95,4 +170,18 @@ export function getPlaceCategoryLabels(kinds, limit = 3) {
       seen.add(label);
       return true;
     });
+}
+
+export function getCategoryAccent(kinds) {
+  const rawKeys = (kinds || "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  const accent =
+    CATEGORY_ACCENTS.find((item) =>
+      rawKeys.some((key) => item.match.some((token) => key.includes(token)))
+    ) || CATEGORY_ACCENTS[2];
+
+  return accent;
 }

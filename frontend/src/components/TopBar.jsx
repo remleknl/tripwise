@@ -88,6 +88,20 @@ export default function TopBar({
           >
             Favoriler
           </button>
+          <button
+            type="button"
+            className={`topbar-nav-item ${activeSection === "ai" ? "is-active" : ""}`}
+            onClick={() => onSectionChange?.("ai")}
+          >
+            AI
+          </button>
+          <button
+            type="button"
+            className={`topbar-nav-item ${activeSection === "hotels" ? "is-active" : ""}`}
+            onClick={() => onSectionChange?.("hotels")}
+          >
+            Hotels
+          </button>
         </nav>
 
         <div className="topbar-user">

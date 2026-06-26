@@ -1,5 +1,5 @@
 import MapView from "../components/MapView";
-import { getPlaceCategoryLabels } from "../utils/placeCategories";
+import { getCategoryAccent, getPlaceCategoryLabels } from "../utils/placeCategories";
 import { formatVisitTime, getPlaceStory, shouldShowPlaceStory } from "../utils/placeInsights";
 import { getDisplayPlaceName } from "../utils/placeNames";
 
@@ -7,6 +7,7 @@ function CategoryPills({ kinds, hideLandmark = false }) {
   const labels = getPlaceCategoryLabels(kinds).filter(
     (label) => !(hideLandmark && label === "Öne çıkan yer")
   );
+  const accent = getCategoryAccent(kinds);
 
   if (!labels.length) {
     return <p className="category-fallback">Kategori bilgisi yok</p>;
@@ -15,7 +16,15 @@ function CategoryPills({ kinds, hideLandmark = false }) {
   return (
     <div className="category-pill-row">
       {labels.map((label) => (
-        <span key={label} className="category-pill">
+        <span
+          key={label}
+          className={`category-pill category-pill-${accent.tone}`}
+          style={{
+            "--pill-bg": accent.colors.soft,
+            "--pill-border": accent.colors.border,
+            "--pill-text": accent.colors.text,
+          }}
+        >
           {label}
         </span>
       ))}

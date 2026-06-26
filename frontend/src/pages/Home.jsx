@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   createPlan,
   createFavorite,
@@ -16,11 +16,24 @@ import {
   savePlan,
   updateProfile,
 } from "../api/client";
+import AuthPage from "../components/AuthPage";
 import FavoriteDetail from "./FavoriteDetail";
 import MapView from "../components/MapView";
 import SavedPlanDetail from "./SavedPlanDetail";
+import SplitViewLayout from "../components/SplitViewLayout";
+import {
+  AIPlaceholderSidebar,
+  FavoriteDetailSidebar,
+  FavoritesSidebar,
+  HotelsPlaceholderSidebar,
+  PlaceDetailSidebar,
+  PlannerSidebar,
+  RouteSidebar,
+  SavedPlanDetailSidebar,
+  SavedPlansSidebar,
+} from "../components/SplitViewPanels";
 import TopBar from "../components/TopBar";
-import { getPlaceCategoryLabels } from "../utils/placeCategories";
+import { getCategoryAccent, getPlaceCategoryLabels } from "../utils/placeCategories";
 import {
   estimateVisitMinutes,
   formatVisitTime,
@@ -215,6 +228,7 @@ function CategoryPills({ kinds, hideLandmark = false }) {
   const labels = getPlaceCategoryLabels(kinds).filter(
     (label) => !(hideLandmark && label === "Öne çıkan yer")
   );
+  const accent = getCategoryAccent(kinds);
 
   if (!labels.length) {
     return <p className="category-fallback">Kategori bilgisi yok</p>;
@@ -223,7 +237,15 @@ function CategoryPills({ kinds, hideLandmark = false }) {
   return (
     <div className="category-pill-row">
       {labels.map((label) => (
-        <span key={label} className="category-pill">
+        <span
+          key={label}
+          className={`category-pill category-pill-${accent.tone}`}
+          style={{
+            "--pill-bg": accent.colors.soft,
+            "--pill-border": accent.colors.border,
+            "--pill-text": accent.colors.text,
+          }}
+        >
           {label}
         </span>
       ))}
@@ -296,17 +318,52 @@ function flattenDayPlans(dayPlanList) {
   return dayPlanList.flatMap((dayPlan) => dayPlan.places);
 }
 
+const ROUTE_PATHS = {
+  routes: "/trip",
+  ai: "/ai",
+  hotels: "/hotels",
+  favorites: "/favorites",
+  saved: "/saved-plans",
+};
+
+const PROTECTED_PATHS = new Set([
+  "/trip",
+  "/app",
+  "/saved-plans",
+  "/favorites",
+  "/ai",
+  "/hotels",
+]);
+
+function normalizePath(pathname, isAuthenticated) {
+  if (pathname === "/auth") return "/login";
+  if (pathname === "/app") return "/trip";
+  if (!pathname || pathname === "/") {
+    return isAuthenticated ? "/trip" : "/login";
+  }
+  return pathname;
+}
+
+function getSectionFromPath(pathname) {
+  if (pathname === "/saved-plans") return "saved";
+  if (pathname === "/favorites") return "favorites";
+  if (pathname === "/ai") return "ai";
+  if (pathname === "/hotels") return "hotels";
+  return "routes";
+}
+
 export default function Home() {
   const today = getTodayIso();
-  const resultsRef = useRef(null);
   const [authMode, setAuthMode] = useState("login");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [authPasswordConfirm, setAuthPasswordConfirm] = useState("");
   const [authToken, setAuthToken] = useState("");
   const [refreshTokenValue, setRefreshTokenValue] = useState("");
   const [currentUser, setCurrentUser] = useState(null);
   const [authMessage, setAuthMessage] = useState("");
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [profileName, setProfileName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -338,9 +395,13 @@ export default function Home() {
   const [favoritesSort, setFavoritesSort] = useState("newest");
   const [activeScreen, setActiveScreen] = useState("dashboard");
   const [activeSection, setActiveSection] = useState("routes");
+  const [pathname, setPathname] = useState(() => normalizePath(window.location.pathname, false));
+  const [sidebarMode, setSidebarMode] = useState("planner");
+  const [showAlternativeRoutes, setShowAlternativeRoutes] = useState(false);
   const [customRouteOptions, setCustomRouteOptions] = useState({});
   const [draggedStop, setDraggedStop] = useState(null);
   const [hoveredPlace, setHoveredPlace] = useState(null);
+  const [selectedPlace, setSelectedPlace] = useState(null);
   const [detailSavedPlan, setDetailSavedPlan] = useState(null);
   const [detailFavorite, setDetailFavorite] = useState(null);
   const [saveMessage, setSaveMessage] = useState("");
@@ -559,11 +620,14 @@ export default function Home() {
       setAlternatives(data.alternatives || []);
       setWeather(data.weather || []);
       setSelectedRouteKey("primary");
+      setShowAlternativeRoutes(Boolean((data.alternatives || []).length));
       setCustomRouteOptions({});
       setHoveredPlace(null);
-      window.setTimeout(() => {
-        resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 100);
+      setSelectedPlace(null);
+      setDetailSavedPlan(null);
+      setDetailFavorite(null);
+      setSidebarMode("route");
+      setActiveSection("routes");
     } catch (e2) {
       setPlaces([]);
       setUnusedPlaces([]);
@@ -572,8 +636,10 @@ export default function Home() {
       setMetrics(null);
       setAlternatives([]);
       setWeather([]);
+      setShowAlternativeRoutes(false);
       setCustomRouteOptions({});
       setHoveredPlace(null);
+      setSelectedPlace(null);
       setErr(e2.message || "Hata");
     } finally {
       setLoading(false);
@@ -744,9 +810,13 @@ export default function Home() {
       setAlternatives(savedPlan.alternatives || []);
       setWeather(savedPlan.weather || []);
       setSelectedRouteKey("primary");
+      setShowAlternativeRoutes(Boolean((savedPlan.alternatives || []).length));
       setCustomRouteOptions({});
       setHoveredPlace(null);
+      setSelectedPlace(null);
       setSaveMessage(`Yuklendi: ${saved.title}`);
+      setActiveSection("routes");
+      setSidebarMode("route");
       setActiveScreen("dashboard");
     } catch (openErr) {
       setSaveMessage(openErr.message || "Kayıtlı plan açılamadı");
@@ -756,12 +826,25 @@ export default function Home() {
   const handleDeleteSavedPlan = async (id) => {
     try {
       await deleteSavedPlan(id, authToken);
+      if (detailSavedPlan?.id === id) {
+        setDetailSavedPlan(null);
+        setSidebarMode("saved-list");
+      }
       setSaveMessage("Kayıtlı plan silindi.");
       await loadSavedPlans();
     } catch (deleteErr) {
       setSaveMessage(deleteErr.message || "Kayıtlı plan silinemedi");
     }
   };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setPathname(normalizePath(window.location.pathname, Boolean(window.localStorage.getItem("tripwise_auth_token"))));
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   useEffect(() => {
     loadSavedPlans();
@@ -772,6 +855,7 @@ export default function Home() {
     const storedToken = window.localStorage.getItem("tripwise_auth_token");
     const storedRefreshToken = window.localStorage.getItem("tripwise_refresh_token");
     if (!storedToken && !storedRefreshToken) {
+      setIsRestoringSession(false);
       return;
     }
 
@@ -785,10 +869,12 @@ export default function Home() {
         setRefreshTokenValue(storedRefreshToken || "");
         setCurrentUser(user);
         setProfileName(user.name);
+        setIsRestoringSession(false);
       })
       .catch(async () => {
         if (!storedRefreshToken) {
           window.localStorage.removeItem("tripwise_auth_token");
+          setIsRestoringSession(false);
           return;
         }
         try {
@@ -802,13 +888,55 @@ export default function Home() {
         } catch {
           window.localStorage.removeItem("tripwise_auth_token");
           window.localStorage.removeItem("tripwise_refresh_token");
+        } finally {
+          setIsRestoringSession(false);
         }
       });
   }, []);
 
+  const navigate = (nextPath, { replace = false } = {}) => {
+    const normalized = normalizePath(nextPath, Boolean(currentUser));
+    const current = window.location.pathname;
+    if (replace) {
+      window.history.replaceState({}, "", normalized);
+    } else if (current !== normalized) {
+      window.history.pushState({}, "", normalized);
+    }
+    setPathname(normalized);
+  };
+
+  useEffect(() => {
+    if (isRestoringSession) {
+      return;
+    }
+
+    const normalized = normalizePath(pathname, Boolean(currentUser));
+    if (normalized !== pathname) {
+      navigate(normalized, { replace: true });
+      return;
+    }
+
+    if (!currentUser && PROTECTED_PATHS.has(normalized)) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    if (currentUser && (normalized === "/login" || normalized === "/auth")) {
+      navigate("/trip", { replace: true });
+      return;
+    }
+
+    setActiveSection(getSectionFromPath(normalized));
+  }, [pathname, currentUser, isRestoringSession]);
+
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setAuthMessage("");
+
+    if (authMode === "register" && authPassword !== authPasswordConfirm) {
+      setAuthMessage("Şifreler eşleşmiyor.");
+      return;
+    }
 
     try {
       const authResult =
@@ -822,7 +950,9 @@ export default function Home() {
       window.localStorage.setItem("tripwise_auth_token", authResult.access_token);
       window.localStorage.setItem("tripwise_refresh_token", authResult.refresh_token);
       setAuthMessage(`${authMode === "register" ? "Kayıt" : "Giriş"} başarılı.`);
+      setAuthPasswordConfirm("");
       setAuthPassword("");
+      navigate("/trip");
     } catch (authErr) {
       setAuthMessage(authErr.message || "Kimlik dogrulama hatasi");
     }
@@ -843,9 +973,14 @@ export default function Home() {
     setNewPassword("");
     setSavedPlans([]);
     setFavorites([]);
+    setDetailSavedPlan(null);
+    setDetailFavorite(null);
+    setSelectedPlace(null);
+    setActiveScreen("dashboard");
     window.localStorage.removeItem("tripwise_auth_token");
     window.localStorage.removeItem("tripwise_refresh_token");
     setAuthMessage("Çıkış yapıldı.");
+    navigate("/login");
   };
 
   const handleProfileUpdate = async (e) => {
@@ -894,6 +1029,10 @@ export default function Home() {
     try {
       if (existing) {
         await deleteFavorite(existing.id, authToken);
+        if (detailFavorite?.id === existing.id) {
+          setDetailFavorite(null);
+          setSidebarMode("favorites-list");
+        }
         setSaveMessage(`${getDisplayPlaceName(place)} favorilerden kaldirildi.`);
       } else {
         await createFavorite(
@@ -917,7 +1056,8 @@ export default function Home() {
     try {
       const saved = await getSavedPlan(id, authToken);
       setDetailSavedPlan(saved);
-      setActiveScreen("saved-plan-detail");
+      setSidebarMode("saved-detail");
+      setActiveScreen("dashboard");
     } catch (openErr) {
       setSaveMessage(openErr.message || "Plan detayi acilamadi");
     }
@@ -925,12 +1065,21 @@ export default function Home() {
 
   const openFavoriteDetail = (favorite) => {
     setDetailFavorite(favorite);
-    setActiveScreen("favorite-detail");
+    setSidebarMode("favorite-detail");
+    setActiveScreen("dashboard");
   };
 
   const handleSectionChange = (section) => {
     setActiveSection(section);
     setActiveScreen("dashboard");
+    setSelectedPlace(null);
+    setHoveredPlace(null);
+    navigate(ROUTE_PATHS[section] || "/trip");
+    if (section === "routes") setSidebarMode(routeOptions.length ? "route" : "planner");
+    if (section === "saved") setSidebarMode("saved-list");
+    if (section === "favorites") setSidebarMode("favorites-list");
+    if (section === "ai") setSidebarMode("planner");
+    if (section === "hotels") setSidebarMode("planner");
   };
 
   const handleDragStart = (routeKey, dayIndex, itemIndex) => {
@@ -1032,35 +1181,51 @@ export default function Home() {
     moveStop(targetDayIndex, targetPlaces.length);
   };
 
-  if (activeScreen === "saved-plan-detail" && detailSavedPlan) {
+  useEffect(() => {
+    if (!selectedPlace || !activeRouteOption?.route?.length) {
+      return;
+    }
+
+    const stillExists = activeRouteOption.route.some((place) => placesMatch(place, selectedPlace));
+    if (!stillExists) {
+      setSelectedPlace(null);
+      if (sidebarMode === "place-detail") {
+        setSidebarMode("route");
+      }
+    }
+  }, [activeRouteOption, selectedPlace, sidebarMode]);
+
+  const topBar = (
+    <TopBar
+      currentUser={currentUser}
+      authMode={authMode}
+      setAuthMode={setAuthMode}
+      authName={authName}
+      setAuthName={setAuthName}
+      authEmail={authEmail}
+      setAuthEmail={setAuthEmail}
+      authPassword={authPassword}
+      setAuthPassword={setAuthPassword}
+      authMessage={authMessage}
+      profileName={profileName}
+      setProfileName={setProfileName}
+      currentPassword={currentPassword}
+      setCurrentPassword={setCurrentPassword}
+      newPassword={newPassword}
+      setNewPassword={setNewPassword}
+      onAuthSubmit={handleAuthSubmit}
+      onProfileUpdate={handleProfileUpdate}
+      onPasswordChange={handlePasswordChange}
+      onLogout={handleLogout}
+      activeSection={activeSection}
+      onSectionChange={handleSectionChange}
+    />
+  );
+
+  if (currentUser && activeScreen === "saved-plan-detail" && detailSavedPlan) {
     return (
       <SavedPlanDetail
-        topBar={
-          <TopBar
-            currentUser={currentUser}
-            authMode={authMode}
-            setAuthMode={setAuthMode}
-            authName={authName}
-            setAuthName={setAuthName}
-            authEmail={authEmail}
-            setAuthEmail={setAuthEmail}
-            authPassword={authPassword}
-            setAuthPassword={setAuthPassword}
-            authMessage={authMessage}
-            profileName={profileName}
-            setProfileName={setProfileName}
-            currentPassword={currentPassword}
-            setCurrentPassword={setCurrentPassword}
-            newPassword={newPassword}
-            setNewPassword={setNewPassword}
-            onAuthSubmit={handleAuthSubmit}
-            onProfileUpdate={handleProfileUpdate}
-            onPasswordChange={handlePasswordChange}
-            onLogout={handleLogout}
-            activeSection={activeSection}
-            onSectionChange={handleSectionChange}
-          />
-        }
+        topBar={topBar}
         plan={detailSavedPlan}
         onBack={() => setActiveScreen("dashboard")}
         onLoad={handleOpenSavedPlan}
@@ -1069,35 +1234,10 @@ export default function Home() {
     );
   }
 
-  if (activeScreen === "favorite-detail" && detailFavorite) {
+  if (currentUser && activeScreen === "favorite-detail" && detailFavorite) {
     return (
       <FavoriteDetail
-        topBar={
-          <TopBar
-            currentUser={currentUser}
-            authMode={authMode}
-            setAuthMode={setAuthMode}
-            authName={authName}
-            setAuthName={setAuthName}
-            authEmail={authEmail}
-            setAuthEmail={setAuthEmail}
-            authPassword={authPassword}
-            setAuthPassword={setAuthPassword}
-            authMessage={authMessage}
-            profileName={profileName}
-            setProfileName={setProfileName}
-            currentPassword={currentPassword}
-            setCurrentPassword={setCurrentPassword}
-            newPassword={newPassword}
-            setNewPassword={setNewPassword}
-            onAuthSubmit={handleAuthSubmit}
-            onProfileUpdate={handleProfileUpdate}
-            onPasswordChange={handlePasswordChange}
-            onLogout={handleLogout}
-            activeSection={activeSection}
-            onSectionChange={handleSectionChange}
-          />
-        }
+        topBar={topBar}
         favorite={detailFavorite}
         onBack={() => setActiveScreen("dashboard")}
         onDelete={handleFavoriteToggle}
@@ -1105,10 +1245,230 @@ export default function Home() {
     );
   }
 
-  return (
-    <main className="page-shell">
-      <TopBar
-        currentUser={currentUser}
+  const plannerProps = {
+    cityInput,
+    countryInput,
+    districtInput,
+    startDate,
+    days,
+    intensity,
+    selectedInterests,
+  };
+
+  const sidebarMenus = {
+    isCountryMenuOpen,
+    highlightedCountryIndex,
+    isCityMenuOpen,
+    highlightedCityIndex,
+    isDistrictMenuOpen,
+    highlightedDistrictIndex,
+  };
+
+  const sidebarOptions = {
+    interestOptions: INTEREST_OPTIONS,
+    intensityOptions: INTENSITY_OPTIONS,
+    visibleCountryOptions,
+    visibleCityOptions,
+    visibleDistrictOptions,
+    cityPlaceholder: `${getCountryLabel(country) || "Ulke"} için şehir ara`,
+    districtPlaceholder: `${getCityLabel(country, city) || cityInput} için bölge ara`,
+  };
+
+  const sidebarHandlers = {
+    toggleInterest,
+    selectCountryOption,
+    selectCityOption,
+    selectDistrictOption,
+    handleCountryKeyDown,
+    handleCityKeyDown,
+    handleDistrictKeyDown,
+    openCountryMenu: () => setIsCountryMenuOpen(true),
+    openCityMenu: () => setIsCityMenuOpen(true),
+    openDistrictMenu: () => setIsDistrictMenuOpen(true),
+    closeCountryMenu: () => {
+      setCountryInput(getCountryLabel(country));
+      window.setTimeout(() => setIsCountryMenuOpen(false), 120);
+    },
+    closeCityMenu: () => {
+      setCityInput(getCityLabel(country, city));
+      window.setTimeout(() => setIsCityMenuOpen(false), 120);
+    },
+    closeDistrictMenu: () => {
+      setDistrictInput(getDistrictLabel(city, district));
+      window.setTimeout(() => setIsDistrictMenuOpen(false), 120);
+    },
+    setCountryInput: (value) => {
+      setCountryInput(value);
+      setIsCountryMenuOpen(true);
+    },
+    setCityInput: (value) => {
+      setCityInput(value);
+      setIsCityMenuOpen(true);
+    },
+    setDistrictInput: (value) => {
+      setDistrictInput(value);
+      setIsDistrictMenuOpen(true);
+    },
+    setStartDate,
+    setDays,
+    setIntensity,
+  };
+
+  const sidebarSummary = {
+    hasRoute: routeOptions.length > 0,
+    displayLocation,
+    selectedInterestLabels,
+    selectedIntensityLabel,
+    weather,
+  };
+
+  let sidebarContent = null;
+  if (activeSection === "routes") {
+    if (sidebarMode === "route" || sidebarMode === "place-detail") {
+      sidebarContent =
+        sidebarMode === "place-detail" ? (
+          <PlaceDetailSidebar
+            place={selectedPlace}
+            isFavorite={Boolean(selectedPlace && findFavorite(selectedPlace))}
+            onBack={() => setSidebarMode("route")}
+            onFavoriteToggle={handleFavoriteToggle}
+          />
+        ) : (
+          <RouteSidebar
+            activeRouteOption={activeRouteOption}
+            routeOptions={routeOptions}
+            selectedRouteKey={selectedRouteKey}
+            showAlternativeRoutes={showAlternativeRoutes}
+            loading={loading}
+            err={err}
+            draggedStop={draggedStop}
+            hoveredPlace={hoveredPlace}
+            isHoveredPlace={(place) => Boolean(hoveredPlace && placesMatch(hoveredPlace, place))}
+            favoriteLookup={findFavorite}
+            getReplacementCandidates={(place) => getReplacementCandidates(place, selectedRouteKey)}
+            onBackToPlanner={() => setSidebarMode("planner")}
+            onSelectRoute={setSelectedRouteKey}
+            onToggleAlternatives={() => setShowAlternativeRoutes((current) => !current)}
+            onSavePlan={handleSavePlan}
+            onSelectPlace={(place) => {
+              setSelectedPlace(place);
+              setHoveredPlace(place);
+              setSidebarMode("place-detail");
+            }}
+            onHoverPlace={setHoveredPlace}
+            onClearHover={() => setHoveredPlace(null)}
+            onDragStart={(dayIndex, itemIndex) => handleDragStart(selectedRouteKey, dayIndex, itemIndex)}
+            onDragEnd={() => setDraggedStop(null)}
+            onMoveStop={moveStop}
+            onMoveStopToDayEnd={moveStopToDayEnd}
+            onReplacePlace={(dayIndex, itemIndex, candidate) =>
+              handleReplacePlace(selectedRouteKey, dayIndex, itemIndex, candidate)
+            }
+            onFavoriteToggle={handleFavoriteToggle}
+          />
+        );
+    } else {
+      sidebarContent = (
+        <PlannerSidebar
+          today={today}
+          loading={loading}
+          saveMessage={saveMessage}
+          err={err}
+          planner={plannerProps}
+          summary={sidebarSummary}
+          options={sidebarOptions}
+          menus={sidebarMenus}
+          handlers={sidebarHandlers}
+          onSubmit={onSubmit}
+          onSavePlan={handleSavePlan}
+          onShowRoute={() => setSidebarMode("route")}
+        />
+      );
+    }
+  }
+
+  if (activeSection === "saved") {
+    sidebarContent =
+      sidebarMode === "saved-detail" && detailSavedPlan ? (
+        <SavedPlanDetailSidebar
+          plan={detailSavedPlan}
+          onBack={() => setSidebarMode("saved-list")}
+          onLoad={handleOpenSavedPlan}
+          onDelete={handleDeleteSavedPlan}
+        />
+      ) : (
+        <SavedPlansSidebar
+          savedPlans={savedPlans}
+          query={savedPlansQuery}
+          cityFilter={savedPlansCityFilter}
+          sort={savedPlansSort}
+          onQueryChange={setSavedPlansQuery}
+          onCityFilterChange={setSavedPlansCityFilter}
+          onSortChange={setSavedPlansSort}
+          onOpenDetail={openSavedPlanDetail}
+          onDelete={handleDeleteSavedPlan}
+        />
+      );
+  }
+
+  if (activeSection === "favorites") {
+    sidebarContent =
+      sidebarMode === "favorite-detail" && detailFavorite ? (
+        <FavoriteDetailSidebar
+          favorite={detailFavorite}
+          onBack={() => setSidebarMode("favorites-list")}
+          onDelete={handleFavoriteToggle}
+        />
+      ) : (
+        <FavoritesSidebar
+          favorites={favorites}
+          query={favoritesQuery}
+          sort={favoritesSort}
+          onQueryChange={setFavoritesQuery}
+          onSortChange={setFavoritesSort}
+          onOpenDetail={openFavoriteDetail}
+          onDelete={handleFavoriteToggle}
+        />
+      );
+  }
+
+  if (activeSection === "ai") {
+    sidebarContent = <AIPlaceholderSidebar />;
+  }
+
+  if (activeSection === "hotels") {
+    sidebarContent = <HotelsPlaceholderSidebar />;
+  }
+
+  let mapRoute = activeRouteOption?.route || [];
+  let mapHighlightedPlace = hoveredPlace;
+
+  if (activeSection === "routes" && sidebarMode === "place-detail") {
+    mapHighlightedPlace = selectedPlace;
+  }
+  if (activeSection === "saved" && sidebarMode === "saved-detail" && detailSavedPlan) {
+    mapRoute = detailSavedPlan.plan?.route || [];
+    mapHighlightedPlace = null;
+  }
+  if (activeSection === "favorites" && sidebarMode === "favorite-detail" && detailFavorite) {
+    mapRoute = [detailFavorite];
+    mapHighlightedPlace = detailFavorite;
+  }
+
+  if (isRestoringSession) {
+    return (
+      <main className="auth-page auth-page-loading">
+        <div className="auth-loading-card">
+          <strong>TripWise yükleniyor</strong>
+          <span>Oturum bilgilerin kontrol ediliyor...</span>
+        </div>
+      </main>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <AuthPage
         authMode={authMode}
         setAuthMode={setAuthMode}
         authName={authName}
@@ -1117,552 +1477,25 @@ export default function Home() {
         setAuthEmail={setAuthEmail}
         authPassword={authPassword}
         setAuthPassword={setAuthPassword}
+        authPasswordConfirm={authPasswordConfirm}
+        setAuthPasswordConfirm={setAuthPasswordConfirm}
         authMessage={authMessage}
-        profileName={profileName}
-        setProfileName={setProfileName}
-        currentPassword={currentPassword}
-        setCurrentPassword={setCurrentPassword}
-        newPassword={newPassword}
-        setNewPassword={setNewPassword}
-        onAuthSubmit={handleAuthSubmit}
-        onProfileUpdate={handleProfileUpdate}
-        onPasswordChange={handlePasswordChange}
-        onLogout={handleLogout}
-        activeSection={activeSection}
-        onSectionChange={handleSectionChange}
+        onSubmit={handleAuthSubmit}
       />
-      {activeSection === "routes" && (
-        <>
-      <section className="hero-card">
-        <div className="hero-copy">
-          <p className="eyebrow">Akıllı gezi rotası planlayıcı</p>
-          <h1>Gideceğin şehri seç, TripWise sana uygun gezi rotasını oluştursun.</h1>
-          <div className="hero-benefits">
-            <article className="hero-benefit-card">
-              <span className="hero-benefit-kicker">Sana uygun rota</span>
-              <strong>Bir günde gerçekten gezilebilecek plan</strong>
-              <p>Duraklar birbirine yakın seçilir; rota günlük süreye ve gezi temposuna göre dengelenir.</p>
-            </article>
-            <article className="hero-benefit-card">
-              <span className="hero-benefit-kicker">İlgi alanına göre</span>
-              <strong>Müze, kafe, park veya tarihi yer odaklı</strong>
-              <p>Seçtiğin temaya göre öneriler değişir; her plan aynı yerleri tekrar etmez.</p>
-            </article>
-            <article className="hero-benefit-card">
-              <span className="hero-benefit-kicker">Kolay kullanım</span>
-              <strong>Harita, liste ve günlük plan bir arada</strong>
-              <p>Rotayı hem haritada görürsün hem de gün gün sıralanmış şekilde kolayca takip edersin.</p>
-            </article>
+    );
+  }
+
+  return (
+    <main className="page-shell page-shell-split">
+      {topBar}
+      <SplitViewLayout
+        sidebar={sidebarContent}
+        map={
+          <div className="map-background-stage">
+            <MapView route={mapRoute} highlightedPlace={mapHighlightedPlace} fullHeight className="split-map" />
           </div>
-        </div>
-
-        <form className="planner-form" onSubmit={onSubmit}>
-          <label className="field">
-            <span>Ülke</span>
-            <div className="autocomplete">
-              <input
-                value={countryInput}
-                onChange={(e) => {
-                  setCountryInput(e.target.value);
-                  setIsCountryMenuOpen(true);
-                }}
-                onFocus={() => setIsCountryMenuOpen(true)}
-                onBlur={() => {
-                  setCountryInput(getCountryLabel(country));
-                  window.setTimeout(() => setIsCountryMenuOpen(false), 120);
-                }}
-                onKeyDown={handleCountryKeyDown}
-                placeholder="Ülke ara"
-              />
-              {isCountryMenuOpen && visibleCountryOptions.length > 0 && (
-                <div className="autocomplete-menu">
-                  {visibleCountryOptions.map((option, index) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={`autocomplete-option ${highlightedCountryIndex === index ? "is-active" : ""}`}
-                      onMouseDown={() => selectCountryOption(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </label>
-
-          <label className="field">
-            <span>Şehir</span>
-            <div className="autocomplete">
-              <input
-                value={cityInput}
-                onChange={(e) => {
-                  setCityInput(e.target.value);
-                  setIsCityMenuOpen(true);
-                }}
-                onFocus={() => setIsCityMenuOpen(true)}
-                onBlur={() => {
-                  setCityInput(getCityLabel(country, city));
-                  window.setTimeout(() => setIsCityMenuOpen(false), 120);
-                }}
-                onKeyDown={handleCityKeyDown}
-                placeholder={`${getCountryLabel(country)} için şehir ara`}
-              />
-              {isCityMenuOpen && visibleCityOptions.length > 0 && (
-                <div className="autocomplete-menu">
-                  {visibleCityOptions.map((option, index) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={`autocomplete-option ${highlightedCityIndex === index ? "is-active" : ""}`}
-                      onMouseDown={() => selectCityOption(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </label>
-
-          <label className="field">
-            <span>Bölge / Semt</span>
-            <div className="autocomplete">
-              <input
-                value={districtInput}
-                onChange={(e) => {
-                  setDistrictInput(e.target.value);
-                  setIsDistrictMenuOpen(true);
-                }}
-                onFocus={() => setIsDistrictMenuOpen(true)}
-                onBlur={() => {
-                  setDistrictInput(getDistrictLabel(city, district));
-                  window.setTimeout(() => setIsDistrictMenuOpen(false), 120);
-                }}
-                onKeyDown={handleDistrictKeyDown}
-                placeholder={`${getCityLabel(country, city)} için bölge ara`}
-              />
-              {isDistrictMenuOpen && visibleDistrictOptions.length > 0 && (
-                <div className="autocomplete-menu">
-                  {visibleDistrictOptions.map((option, index) => (
-                    <button
-                      key={option.value || "all-city"}
-                      type="button"
-                      className={`autocomplete-option ${highlightedDistrictIndex === index ? "is-active" : ""}`}
-                      onMouseDown={() => selectDistrictOption(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </label>
-
-          <label className="field">
-            <span>Tarih</span>
-            <input
-              type="date"
-              min={today}
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-          </label>
-
-          <label className="field">
-            <span>Gün sayısı</span>
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-              {[1, 2, 3].map((value) => (
-                <option key={value} value={value}>
-                  {value} gün
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field">
-            <span>Plan temposu</span>
-            <select value={intensity} onChange={(e) => setIntensity(e.target.value)}>
-              {INTENSITY_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <fieldset className="interest-group">
-            <legend>Ilgi alanlari</legend>
-            <div className="interest-grid">
-              {INTEREST_OPTIONS.map((option) => (
-                <label className="interest-chip" key={option.value}>
-                  <input
-                    type="checkbox"
-                    checked={selectedInterests.includes(option.value)}
-                    onChange={() => toggleInterest(option.value)}
-                  />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <button className="submit-button" disabled={loading}>
-            {loading ? "Plan olusturuluyor..." : "Plan olustur"}
-          </button>
-          <button type="button" className="secondary-button" onClick={handleSavePlan}>
-            Geçerli planı kaydet
-          </button>
-          {saveMessage && <p className="save-text">{saveMessage}</p>}
-          {err && <p className="error-text">{err}</p>}
-        </form>
-      </section>
-
-      <section className="summary-bar">
-        <div className="summary-card">
-          <span className="summary-label">Seçilen konum</span>
-          <strong>{displayLocation}</strong>
-        </div>
-        <div className="summary-card">
-          <span className="summary-label">Plan süresi</span>
-          <strong>{days} gün</strong>
-        </div>
-        <div className="summary-card">
-          <span className="summary-label">Tempo</span>
-          <strong>{selectedIntensityLabel}</strong>
-        </div>
-        <div className="summary-card">
-          <span className="summary-label">Başlangıç tarihi</span>
-          <strong>{startDate}</strong>
-        </div>
-        <div className="summary-card summary-card-wide">
-          <span className="summary-label">Ilgi alanlari</span>
-          <div className="selection-tags">
-            {selectedInterestLabels.length ? (
-              selectedInterestLabels.map((option) => (
-                <span key={option.value} className="selection-tag">
-                  {option.label}
-                </span>
-              ))
-            ) : (
-              <span className="selection-tag is-muted">Secim yok</span>
-            )}
-          </div>
-        </div>
-        <div className="summary-card summary-card-wide">
-          <span className="summary-label">Hava durumu</span>
-          <div className="selection-tags">
-            {weather.length ? (
-              weather.map((item) => (
-                <span key={item.date} className="selection-tag weather-tag">
-                  {item.label} {item.temp_min_c}° / {item.temp_max_c}°
-                </span>
-              ))
-            ) : (
-              <span className="selection-tag is-muted">Forecast hazir degil</span>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section className="results-grid" ref={resultsRef}>
-        <div className="map-card">
-          <div className="section-head">
-            <h2>Harita</h2>
-            <p>
-              {activeRouteOption
-                ? `${activeRouteOption.route.length} durak planlandi`
-                : "Rota oluşturulduğunda burada göreceksin"}
-            </p>
-          </div>
-          {routeOptions.length > 1 && (
-            <div className="route-switcher">
-              {routeOptions.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  className={`route-option-button ${activeRouteOption?.key === option.key ? "is-active" : ""}`}
-                  onClick={() => setSelectedRouteKey(option.key)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
-          {activeRouteOption?.metrics && (
-            <div className="metrics-strip">
-              <div className="metric-pill">
-                <strong>{activeRouteOption.metrics.distance_km} km</strong>
-                <span>Toplam rota</span>
-              </div>
-              <div className="metric-pill">
-                <strong>{activeRouteOption.metrics.estimated_walk_minutes} dk</strong>
-                <span>Tahmini yürüyüş</span>
-              </div>
-            </div>
-          )}
-          <MapView route={activeRouteOption?.route || []} highlightedPlace={hoveredPlace} />
-        </div>
-
-        <div className="list-card">
-          <div className="section-head">
-            <h2>Gezi Sirasi</h2>
-            <p>
-              {places.length
-                ? `${places.length} uygun yer bulundu, ${activeRouteOption?.dayPlans.length || days} güne bölündü`
-                : "Seçim yapıp plan oluştur"}
-            </p>
-          </div>
-
-          {loading && <div className="info-banner">Yeni rota hesaplanıyor...</div>}
-          {!loading && !err && activeRouteOption && (
-            <div className="info-banner is-success">
-              {activeRouteOption.label} gosteriliyor. Harita ve liste senkron calisiyor.
-            </div>
-          )}
-          {!loading && !err && activeRouteOption && (
-            <div className="info-banner">
-              Duraklari surukleyip birakarak gezi sirasini degistirebilirsin.
-            </div>
-          )}
-
-          {activeRouteOption?.dayPlans.length > 0 ? (
-            <div className="day-plan-list">
-              {activeRouteOption.dayPlans.map((dayPlan, dayIndex) => (
-                <section
-                  key={dayPlan.day}
-                  className={`day-plan-card ${draggedStop ? "is-drop-ready" : ""}`}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => moveStopToDayEnd(dayIndex)}
-                >
-                  <div className="day-plan-head">
-                    <h3>{dayPlan.day}. Gün</h3>
-                    <p>{dayPlan.places.length} durak</p>
-                  </div>
-                  {dayPlan.weather && (
-                    <div className="weather-inline">
-                      <strong>{dayPlan.weather.label}</strong>
-                      <span>
-                        {dayPlan.weather.temp_min_c}° / {dayPlan.weather.temp_max_c}° · {dayPlan.weather.date}
-                      </span>
-                    </div>
-                  )}
-                  <div className="day-metrics">
-                    <span>{dayPlan.metrics.distance_km} km</span>
-                    <span>{dayPlan.metrics.estimated_walk_minutes} dk yürüyüş</span>
-                  </div>
-                  <ol className="route-list">
-                    {dayPlan.places.map((p, i) => (
-                      <li
-                        key={`${dayPlan.day}-${p.name}-${i}`}
-                        className={`route-item ${draggedStop?.dayIndex === dayIndex && draggedStop?.itemIndex === i ? "is-dragging" : ""}`}
-                        draggable
-                        onDragStart={() => handleDragStart(selectedRouteKey, dayIndex, i)}
-                        onDragEnd={() => setDraggedStop(null)}
-                        onDragOver={(e) => e.preventDefault()}
-                        onMouseEnter={() => setHoveredPlace(p)}
-                        onMouseLeave={() => setHoveredPlace(null)}
-                        onFocus={() => setHoveredPlace(p)}
-                        onBlur={() => setHoveredPlace(null)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          moveStop(dayIndex, i);
-                        }}
-                      >
-                        <span className="route-index">{i + 1}</span>
-                        <span className="drag-handle" aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <div>
-                          <strong>{getDisplayPlaceName(p)}</strong>
-                          <CategoryPills kinds={p.kinds} hideLandmark={p.is_landmark} />
-                          {p.is_landmark && <span className="landmark-pill">Öne çıkan yer</span>}
-                          {p.score && <span className="quality-pill">Kalite skoru {p.score}</span>}
-                          {shouldShowPlaceStory(p) && (
-                            <details className="stop-details" onClick={(e) => e.stopPropagation()}>
-                              <summary>Bu yer hakkında</summary>
-                              <div className="stop-details-body">
-                                {getPlaceStory(p) && <p>{getPlaceStory(p)}</p>}
-                                <p>
-                                  <strong>Önerilen süre:</strong> {formatVisitTime(p)} ayırabilirsin.
-                                </p>
-                              </div>
-                            </details>
-                          )}
-                          {getReplacementCandidates(p, selectedRouteKey).length > 0 && (
-                            <details className="stop-details" onClick={(e) => e.stopPropagation()}>
-                              <summary>Alternatif mekanlarla değiştir</summary>
-                              <div className="stop-details-body">
-                                <div className="replacement-list">
-                                  {getReplacementCandidates(p, selectedRouteKey).map((candidate) => (
-                                    <button
-                                      key={`${candidate.name}-${candidate.lat}-${candidate.lon}`}
-                                      type="button"
-                                      className="replacement-button"
-                                      onClick={() =>
-                                        handleReplacePlace(selectedRouteKey, dayIndex, i, candidate)
-                                      }
-                                    >
-                                      <strong>{getDisplayPlaceName(candidate)}</strong>
-                                      <span>
-                                        {getPlaceCategoryLabels(candidate.kinds, 2).join(" · ") || "Benzer durak"}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            </details>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          className={`favorite-button ${findFavorite(p) ? "is-active" : ""}`}
-                          onClick={() => handleFavoriteToggle(p)}
-                          aria-label={findFavorite(p) ? "Favoriden çıkar" : "Favoriye ekle"}
-                          title={findFavorite(p) ? "Favoriden çıkar" : "Favoriye ekle"}
-                        >
-                          {findFavorite(p) ? "★" : "☆"}
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              ))}
-            </div>
-          ) : (
-            <div className="empty-state">Rota listesi henüz oluşmadı.</div>
-          )}
-        </div>
-      </section>
-        </>
-      )}
-
-      {activeSection === "saved" && (
-      <section className="saved-card saved-card-narrow">
-        <div className="section-head">
-          <h2>Kayıtlı Planlar</h2>
-          <p>{savedPlans.length ? `${savedPlans.length} plan kayıtlı` : "Henüz kayıtlı plan yok"}</p>
-        </div>
-        <div className="filter-row">
-          <label className="field">
-            <span>Planlarda ara</span>
-            <input
-              value={savedPlansQuery}
-              onChange={(e) => setSavedPlansQuery(e.target.value)}
-              placeholder="Baslik veya rota"
-            />
-          </label>
-          <label className="field">
-            <span>Şehre göre filtrele</span>
-            <input
-              value={savedPlansCityFilter}
-              onChange={(e) => setSavedPlansCityFilter(e.target.value)}
-              placeholder="Tum sehirler veya Paris"
-            />
-          </label>
-          <label className="field">
-            <span>Siralama</span>
-            <select value={savedPlansSort} onChange={(e) => setSavedPlansSort(e.target.value)}>
-              <option value="newest">En yeni</option>
-              <option value="title">Başlığa göre</option>
-              <option value="city">Şehre göre</option>
-            </select>
-          </label>
-        </div>
-
-        {savedPlans.length > 0 ? (
-          <div className="saved-plan-list">
-              {savedPlans.map((item) => (
-                <article key={item.id} className="saved-plan-item">
-                  <div>
-                    <strong>{item.title}</strong>
-                    <p>
-                      {item.city} · {item.days} gün · {item.route_label}
-                    </p>
-                  </div>
-                  <div className="saved-plan-actions">
-                    <button type="button" className="small-button" onClick={() => openSavedPlanDetail(item.id)}>
-                      Detay
-                    </button>
-                    <button
-                      type="button"
-                      className="small-button is-danger"
-                      onClick={() => handleDeleteSavedPlan(item.id)}
-                    >
-                      Sil
-                    </button>
-                  </div>
-                </article>
-              ))}
-          </div>
-        ) : (
-          <div className="empty-state">Kaydet butonuyla ilk plani ekleyebilirsin.</div>
-        )}
-      </section>
-      )}
-
-      {activeSection === "favorites" && (
-      <section className="saved-card saved-card-narrow">
-        <div className="section-head">
-          <h2>Favoriler</h2>
-          <p>{favorites.length ? `${favorites.length} mekan favorilendi` : "Henüz favori mekan yok"}</p>
-        </div>
-        <div className="filter-row">
-          <label className="field">
-            <span>Favorilerde ara</span>
-            <input
-              value={favoritesQuery}
-              onChange={(e) => setFavoritesQuery(e.target.value)}
-              placeholder="Mekan veya kategori"
-            />
-          </label>
-          <label className="field">
-            <span>Siralama</span>
-            <select value={favoritesSort} onChange={(e) => setFavoritesSort(e.target.value)}>
-              <option value="newest">En yeni</option>
-              <option value="name">Ada göre</option>
-            </select>
-          </label>
-        </div>
-
-        {favorites.length > 0 ? (
-          <div className="saved-plan-list">
-              {favorites.map((item) => (
-                <article key={item.id} className="saved-plan-item">
-                  <div>
-                    <strong>{getDisplayPlaceName(item)}</strong>
-                    <CategoryPills kinds={item.kinds} />
-                  </div>
-                  <div className="saved-plan-actions">
-                    <button
-                      type="button"
-                      className="small-button"
-                      onClick={() => openFavoriteDetail(item)}
-                    >
-                      Detay
-                    </button>
-                    <button
-                      type="button"
-                      className="small-button is-danger"
-                      onClick={() => handleFavoriteToggle(item)}
-                    >
-                      Kaldır
-                    </button>
-                  </div>
-                </article>
-              ))}
-          </div>
-        ) : (
-          <div className="empty-state">Rota listesinden mekanları favorilere ekleyebilirsin.</div>
-        )}
-      </section>
-      )}
+        }
+      />
     </main>
   );
 }
