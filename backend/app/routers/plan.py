@@ -293,7 +293,7 @@ def create_plan(req: PlanRequest):
 
     try:
         lat, lon = resolve_city_coordinates(req.city, req.country, req.district)
-        language = language_for_country(req.country or "")
+        language = req.ui_language if req.ui_language in ("tr", "en") else language_for_country(req.country or "")
         places = fetch_places(
             lat=lat,
             lon=lon,
@@ -320,7 +320,7 @@ def create_plan(req: PlanRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     try:
-        weather = fetch_weather(lat=lat, lon=lon, days=req.days, start_date=req.start_date)
+        weather = fetch_weather(lat=lat, lon=lon, days=req.days, start_date=req.start_date, language=language)
     except WeatherUpstreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -328,7 +328,9 @@ def create_plan(req: PlanRequest):
         places, req.interests, req.days, req.intensity, weather, req.start_date
     )
     route = nearest_neighbor_route(selected_places)
-    primary_option = build_route_option("Ana Rota", route, req.days, weather, req.interests)
+    primary_label = "Main Route" if language == "en" else "Ana Rota"
+    alt_label = "Alternative Route" if language == "en" else "Alternatif Rota"
+    primary_option = build_route_option(primary_label, route, req.days, weather, req.interests)
     alternatives = []
 
     if len(alternative_places) > 2:
@@ -359,7 +361,7 @@ def create_plan(req: PlanRequest):
         alternative_signature = [place_key(place) for place in alternative_route]
         if alternative_signature != primary_signature:
             alternatives.append(
-                build_route_option("Alternatif Rota", alternative_route, req.days, weather, req.interests)
+                build_route_option(alt_label, alternative_route, req.days, weather, req.interests)
             )
 
     return PlanResponse(

@@ -70,9 +70,16 @@ def init_db():
             )
             """
         )
-        columns = {
+        saved_plans_cols = {
             row["name"] for row in conn.execute("PRAGMA table_info(saved_plans)").fetchall()
         }
-        if "user_id" not in columns:
+        if "user_id" not in saved_plans_cols:
             conn.execute("ALTER TABLE saved_plans ADD COLUMN user_id INTEGER")
+
+        users_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "google_id" not in users_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN google_id TEXT")
+
         conn.commit()

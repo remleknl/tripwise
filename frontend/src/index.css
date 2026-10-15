@@ -1,9 +1,49 @@
 :root {
+  /* ── Design Tokens ───────────────────────────────────── */
+
+  /* Primary (green) */
+  --color-primary:        #1b4332;
+  --color-primary-hover:  #163728;
+  --color-primary-light:  #e8f5ee;
+  --color-primary-muted:  rgba(27, 67, 50, 0.08);
+  --color-primary-border: rgba(27, 67, 50, 0.18);
+
+  /* Surfaces */
+  --color-surface:        #f5f8f6;
+  --color-surface-card:   #ffffff;
+  --color-surface-raised: #eef4f0;
+
+  /* Text — yeşil-tintli, paletten çıkmıyor */
+  --color-text:           #1c2b24;
+  --color-text-muted:     #4b6358;
+  --color-text-subtle:    #7a9488;
+
+  /* Borders — yeşil-tintli */
+  --color-border:         #dce6e0;
+  --color-border-light:   #e8f0eb;
+  --color-border-hover:   #c4d9ce;
+
+  /* Accent — sıcak amber (turuncu yerine) */
+  --color-accent:         #c9913a;
+  --color-accent-light:   #fdf0db;
+
+  /* Semantic — error */
+  --color-error:          #b33030;
+  --color-error-hover:    #9d3030;
+  --color-error-light:    #fdf0f0;
+  --color-error-muted:    #f0c4c4;
+
+  /* Shadows */
+  --shadow-sm:  0 2px 8px  rgba(15, 23, 42, 0.04);
+  --shadow-md:  0 8px 18px rgba(15, 23, 42, 0.06);
+  --shadow-lg:  0 24px 60px rgba(15, 23, 42, 0.12);
+
+  /* ── Typography & Base ──────────────────────────────── */
   font-family: "Avenir Next", "Segoe UI", sans-serif;
   line-height: 1.5;
   font-weight: 400;
-  color: #1f2937;
-  background: #f5f7f6;
+  color: var(--color-text);
+  background: var(--color-surface);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -11,10 +51,17 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  overflow-x: hidden;
   background: inherit;
 }
 

@@ -10,6 +10,7 @@ class PlanRequest(BaseModel):
     interests: List[str] = Field(default_factory=list, examples=[["museums", "historic"]])
     days: int = Field(1, ge=1, le=14)
     radius_m: int = Field(3000, ge=500, le=20000)
+    ui_language: str = Field(default="tr", examples=["tr", "en"])
 
 class Place(BaseModel):
     name: str
@@ -97,6 +98,11 @@ class UserResponse(BaseModel):
     name: str
     email: str
     created_at: str
+    has_password: bool = True
+
+
+class GoogleAuthRequest(BaseModel):
+    access_token: str
 
 
 class AuthResponse(BaseModel):

@@ -1,4 +1,4 @@
-const CATEGORY_LABELS = {
+const CATEGORY_LABELS_TR = {
   accommodation: "Konaklama",
   activity: "Etkinlik",
   airport: "Havalimanı",
@@ -47,6 +47,55 @@ const CATEGORY_LABELS = {
   wheelchair: "Tekerlekli sandalye erişimi",
 };
 
+const CATEGORY_LABELS_EN = {
+  accommodation: "Accommodation",
+  activity: "Activity",
+  airport: "Airport",
+  amenity: "Amenity",
+  art: "Art",
+  building: "Building",
+  "building.historic": "Historic building",
+  "building.tourism": "Tourist building",
+  cafe: "Café",
+  camping: "Camping",
+  catering: "Food & drink",
+  "catering.cafe": "Café",
+  "catering.fast_food": "Fast food",
+  "catering.ice_cream": "Ice cream",
+  "catering.pub": "Pub",
+  "catering.restaurant": "Restaurant",
+  "catering.bar": "Bar",
+  church: "Church",
+  commercial: "Commercial",
+  entertainment: "Entertainment",
+  "entertainment.amusement_arcade": "Arcade",
+  "entertainment.culture": "Culture",
+  "entertainment.culture.gallery": "Art gallery",
+  "entertainment.museum": "Museum",
+  fee: "Fee required",
+  heritage: "Heritage site",
+  historic: "Historic site",
+  iconic: "Iconic",
+  internet_access: "Internet access",
+  landmark: "Landmark",
+  leisure: "Leisure",
+  "leisure.park": "Park",
+  "leisure.spa": "Spa",
+  no: "None",
+  no_fee: "Free entry",
+  "man_made.tower": "Tower",
+  memorial: "Memorial",
+  monument: "Monument",
+  natural: "Nature",
+  park: "Park",
+  pedestrian: "Walking area",
+  place_of_worship: "Place of worship",
+  religion: "Religious site",
+  "religion.place_of_worship": "Place of worship",
+  tourism: "Tourist attraction",
+  wheelchair: "Wheelchair accessible",
+};
+
 const GENERIC_CATEGORY_KEYS = new Set([
   "activity",
   "amenity",
@@ -64,7 +113,7 @@ const CATEGORY_ACCENTS = [
   {
     match: ["museum", "art", "gallery", "culture"],
     tone: "rose",
-    label: "Kültür",
+    label: { tr: "Kültür", en: "Culture" },
     colors: {
       soft: "#FDECEC",
       border: "#F3C8C8",
@@ -76,7 +125,7 @@ const CATEGORY_ACCENTS = [
   {
     match: ["historic", "heritage", "monument", "memorial", "castle", "tower", "landmark"],
     tone: "amber",
-    label: "Tarih",
+    label: { tr: "Tarih", en: "History" },
     colors: {
       soft: "#FFF4E5",
       border: "#F4D4A2",
@@ -88,7 +137,7 @@ const CATEGORY_ACCENTS = [
   {
     match: ["park", "natural", "nature", "garden", "beach", "camping"],
     tone: "green",
-    label: "Doğa",
+    label: { tr: "Doğa", en: "Nature" },
     colors: {
       soft: "#EBF7F1",
       border: "#B8DEC8",
@@ -100,7 +149,7 @@ const CATEGORY_ACCENTS = [
   {
     match: ["cafe", "restaurant", "bar", "pub", "ice_cream", "fast_food", "catering"],
     tone: "plum",
-    label: "Yeme İçme",
+    label: { tr: "Yeme İçme", en: "Food & Drink" },
     colors: {
       soft: "#F4EEFA",
       border: "#D8C7EA",
@@ -112,7 +161,7 @@ const CATEGORY_ACCENTS = [
   {
     match: ["shopping", "commercial", "mall"],
     tone: "blue",
-    label: "Alışveriş",
+    label: { tr: "Alışveriş", en: "Shopping" },
     colors: {
       soft: "#EAF3FF",
       border: "#BFD7F8",
@@ -124,7 +173,7 @@ const CATEGORY_ACCENTS = [
   {
     match: ["airport", "station", "transport", "bus"],
     tone: "slate",
-    label: "Ulaşım",
+    label: { tr: "Ulaşım", en: "Transport" },
     colors: {
       soft: "#EEF1F4",
       border: "#CDD5DF",
@@ -143,11 +192,12 @@ function titleCase(raw) {
     .join(" ");
 }
 
-function toCategoryLabel(key) {
-  return CATEGORY_LABELS[key] || titleCase(key.split(".").pop() || key);
+function toCategoryLabel(key, lang = "tr") {
+  const labels = lang === "en" ? CATEGORY_LABELS_EN : CATEGORY_LABELS_TR;
+  return labels[key] || titleCase(key.split(".").pop() || key);
 }
 
-export function getPlaceCategoryLabels(kinds, limit = 3) {
+export function getPlaceCategoryLabels(kinds, limit = 3, lang = "tr") {
   if (!kinds) {
     return [];
   }
@@ -162,7 +212,7 @@ export function getPlaceCategoryLabels(kinds, limit = 3) {
   const seen = new Set();
 
   return keysToUse
-    .map((key) => toCategoryLabel(key))
+    .map((key) => toCategoryLabel(key, lang))
     .filter((label) => {
       if (seen.has(label)) {
         return false;
@@ -172,7 +222,7 @@ export function getPlaceCategoryLabels(kinds, limit = 3) {
     });
 }
 
-export function getCategoryAccent(kinds) {
+export function getCategoryAccent(kinds, lang = "tr") {
   const rawKeys = (kinds || "")
     .split(",")
     .map((item) => item.trim().toLowerCase())
@@ -183,5 +233,8 @@ export function getCategoryAccent(kinds) {
       rawKeys.some((key) => item.match.some((token) => key.includes(token)))
     ) || CATEGORY_ACCENTS[2];
 
-  return accent;
+  return {
+    ...accent,
+    label: accent.label[lang] || accent.label.tr,
+  };
 }

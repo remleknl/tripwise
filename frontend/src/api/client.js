@@ -24,6 +24,14 @@ export async function login(payload) {
   });
 }
 
+export async function loginWithGoogle(accessToken) {
+  return request("/api/auth/google", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ access_token: accessToken }),
+  });
+}
+
 export async function refreshToken(refreshTokenValue) {
   return request("/api/auth/refresh", {
     method: "POST",

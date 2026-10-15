@@ -9,26 +9,48 @@ from ..schemas.plan import WeatherSummary
 BASE = "https://api.open-meteo.com/v1/forecast"
 
 
-WEATHER_CODE_LABELS = {
-    0: "Acik",
-    1: "Cogunlukla acik",
-    2: "Parcali bulutlu",
+WEATHER_CODE_LABELS_TR = {
+    0: "Açık",
+    1: "Çoğunlukla açık",
+    2: "Parçalı bulutlu",
     3: "Bulutlu",
     45: "Sisli",
-    48: "Kirali sis",
-    51: "Hafif ciseleme",
-    53: "Ciseleme",
-    55: "Yogun ciseleme",
-    61: "Hafif yagmur",
-    63: "Yagmur",
-    65: "Kuvvetli yagmur",
+    48: "Kırağılı sis",
+    51: "Hafif çiseleme",
+    53: "Çiseleme",
+    55: "Yoğun çiseleme",
+    61: "Hafif yağmur",
+    63: "Yağmur",
+    65: "Kuvvetli yağmur",
     71: "Hafif kar",
     73: "Kar",
-    75: "Yogun kar",
-    80: "Sağanak",
-    81: "Kuvvetli sağanak",
-    82: "Cok kuvvetli sağanak",
-    95: "Firtinali",
+    75: "Yoğun kar",
+    80: "Sağanak",
+    81: "Kuvvetli sağanak",
+    82: "Çok kuvvetli sağanak",
+    95: "Fırtınalı",
+}
+
+WEATHER_CODE_LABELS_EN = {
+    0: "Clear",
+    1: "Mostly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Foggy",
+    48: "Icy fog",
+    51: "Light drizzle",
+    53: "Drizzle",
+    55: "Heavy drizzle",
+    61: "Light rain",
+    63: "Rain",
+    65: "Heavy rain",
+    71: "Light snow",
+    73: "Snow",
+    75: "Heavy snow",
+    80: "Showers",
+    81: "Heavy showers",
+    82: "Violent showers",
+    95: "Thunderstorm",
 }
 
 
@@ -36,7 +58,13 @@ class WeatherUpstreamError(RuntimeError):
     pass
 
 
-def fetch_weather(lat: float, lon: float, days: int, start_date: str = None) -> List[WeatherSummary]:
+def fetch_weather(
+    lat: float,
+    lon: float,
+    days: int,
+    start_date: str = None,
+    language: str = "tr",
+) -> List[WeatherSummary]:
     params = {
         "latitude": lat,
         "longitude": lon,
@@ -50,9 +78,9 @@ def fetch_weather(lat: float, lon: float, days: int, start_date: str = None) -> 
         today = date.today()
         latest_supported = today + timedelta(days=15)
         if parsed_date < today:
-            raise WeatherUpstreamError("Secilen tarih bugunden once olamaz")
+            raise WeatherUpstreamError("Seçilen tarih bugünden önce olamaz")
         if parsed_date > latest_supported:
-            raise WeatherUpstreamError("Secilen tarih hava durumu tahmin araliginin disinda")
+            raise WeatherUpstreamError("Seçilen tarih hava durumu tahmin aralığının dışında")
 
         end_date = parsed_date + timedelta(days=forecast_days - 1)
         params["start_date"] = parsed_date.isoformat()
@@ -70,6 +98,9 @@ def fetch_weather(lat: float, lon: float, days: int, start_date: str = None) -> 
     except requests.RequestException as exc:
         raise WeatherUpstreamError("Weather service could not be reached") from exc
 
+    labels = WEATHER_CODE_LABELS_EN if language == "en" else WEATHER_CODE_LABELS_TR
+    fallback = "Variable" if language == "en" else "Değişken"
+
     daily = data.get("daily", {})
     dates = daily.get("time", [])
     codes = daily.get("weather_code", [])
@@ -81,7 +112,7 @@ def fetch_weather(lat: float, lon: float, days: int, start_date: str = None) -> 
         forecast.append(
             WeatherSummary(
                 date=forecast_date,
-                label=WEATHER_CODE_LABELS.get(code, "Degisken"),
+                label=labels.get(code, fallback),
                 temp_max_c=round(temp_max, 1),
                 temp_min_c=round(temp_min, 1),
             )

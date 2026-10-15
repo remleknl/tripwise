@@ -19,12 +19,16 @@ const PLACE_NAME_TR = {
   Sensoji: "Senso-ji",
 };
 
-export function getDisplayPlaceName(placeOrName) {
+export function getDisplayPlaceName(placeOrName, lang = "tr") {
   const rawName =
     typeof placeOrName === "string" ? placeOrName : placeOrName?.name;
 
   if (!rawName) {
     return "";
+  }
+
+  if (lang !== "tr") {
+    return rawName;
   }
 
   return PLACE_NAME_TR[rawName] || rawName;

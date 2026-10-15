@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLanguage } from "../i18n/LanguageContext";
 import {
   createPlan,
   createFavorite,
@@ -10,6 +11,7 @@ import {
   listFavorites,
   listSavedPlans,
   login,
+  loginWithGoogle,
   logout,
   refreshToken,
   register,
@@ -18,6 +20,7 @@ import {
 } from "../api/client";
 import AuthPage from "../components/AuthPage";
 import FavoriteDetail from "./FavoriteDetail";
+import Landing from "./Landing";
 import MapView from "../components/MapView";
 import SavedPlanDetail from "./SavedPlanDetail";
 import SplitViewLayout from "../components/SplitViewLayout";
@@ -41,217 +44,15 @@ import {
   shouldShowPlaceStory,
 } from "../utils/placeInsights";
 import { getDisplayPlaceName } from "../utils/placeNames";
+import {
+  getCountryOptions,
+  getCityOptions,
+  getDistrictOptions,
+  getCountryLabel,
+  getCityLabel,
+  getDistrictLabel,
+} from "../data/locations";
 
-const CITY_OPTIONS_BY_COUNTRY = {
-  Australia: [
-    { value: "Brisbane", label: "Brisbane" },
-    { value: "Melbourne", label: "Melbourne" },
-    { value: "Sydney", label: "Sidney" },
-  ],
-  Austria: [
-    { value: "Innsbruck", label: "Innsbruck" },
-    { value: "Salzburg", label: "Salzburg" },
-    { value: "Vienna", label: "Viyana" },
-  ],
-  Canada: [
-    { value: "Montreal", label: "Montreal" },
-    { value: "Toronto", label: "Toronto" },
-    { value: "Vancouver", label: "Vancouver" },
-  ],
-  "Czech Republic": [
-    { value: "Brno", label: "Brno" },
-    { value: "Cesky Krumlov", label: "Cesky Krumlov" },
-    { value: "Prague", label: "Prag" },
-  ],
-  France: [
-    { value: "Lyon", label: "Lyon" },
-    { value: "Marseille", label: "Marsilya" },
-    { value: "Nice", label: "Nisa" },
-    { value: "Paris", label: "Paris" },
-  ],
-  Germany: [
-    { value: "Berlin", label: "Berlin" },
-    { value: "Cologne", label: "Koln" },
-    { value: "Hamburg", label: "Hamburg" },
-    { value: "Munich", label: "Munih" },
-  ],
-  Greece: [
-    { value: "Athens", label: "Atina" },
-    { value: "Santorini", label: "Santorini" },
-    { value: "Thessaloniki", label: "Selanik" },
-  ],
-  Italy: [
-    { value: "Florence", label: "Floransa" },
-    { value: "Milan", label: "Milano" },
-    { value: "Rome", label: "Roma" },
-    { value: "Venice", label: "Venedik" },
-  ],
-  Japan: [
-    { value: "Kyoto", label: "Kyoto" },
-    { value: "Osaka", label: "Osaka" },
-    { value: "Sapporo", label: "Sapporo" },
-    { value: "Tokyo", label: "Tokyo" },
-  ],
-  Netherlands: [
-    { value: "Amsterdam", label: "Amsterdam" },
-    { value: "Rotterdam", label: "Rotterdam" },
-    { value: "The Hague", label: "Lahey" },
-    { value: "Utrecht", label: "Utrecht" },
-  ],
-  Portugal: [
-    { value: "Lisbon", label: "Lizbon" },
-    { value: "Porto", label: "Porto" },
-    { value: "Sintra", label: "Sintra" },
-  ],
-  Spain: [
-    { value: "Barcelona", label: "Barcelona" },
-    { value: "Madrid", label: "Madrid" },
-    { value: "Seville", label: "Sevilla" },
-    { value: "Valencia", label: "Valencia" },
-  ],
-  Switzerland: [
-    { value: "Geneva", label: "Cenevre" },
-    { value: "Lucerne", label: "Lucerne" },
-    { value: "Zurich", label: "Zurih" },
-  ],
-  Thailand: [
-    { value: "Bangkok", label: "Bangkok" },
-    { value: "Chiang Mai", label: "Chiang Mai" },
-    { value: "Phuket", label: "Phuket" },
-  ],
-  Turkey: [
-    { value: "Ankara", label: "Ankara" },
-    { value: "Antalya", label: "Antalya" },
-    { value: "Bursa", label: "Bursa" },
-    { value: "Cappadocia", label: "Kapadokya" },
-    { value: "Istanbul", label: "Istanbul" },
-    { value: "Izmir", label: "Izmir" },
-  ],
-  "United Arab Emirates": [
-    { value: "Abu Dhabi", label: "Abu Dabi" },
-    { value: "Dubai", label: "Dubai" },
-    { value: "Sharjah", label: "Sharjah" },
-  ],
-  "United Kingdom": [
-    { value: "Edinburgh", label: "Edinburgh" },
-    { value: "Liverpool", label: "Liverpool" },
-    { value: "London", label: "Londra" },
-    { value: "Manchester", label: "Manchester" },
-  ],
-  "United States": [
-    { value: "Chicago", label: "Chicago" },
-    { value: "Los Angeles", label: "Los Angeles" },
-    { value: "New York", label: "New York" },
-    { value: "San Francisco", label: "San Francisco" },
-  ],
-};
-
-const COUNTRY_OPTIONS = [
-  { value: "Australia", label: "Avustralya" },
-  { value: "Austria", label: "Avusturya" },
-  { value: "Canada", label: "Kanada" },
-  { value: "Czech Republic", label: "Çekya" },
-  { value: "France", label: "Fransa" },
-  { value: "Germany", label: "Almanya" },
-  { value: "Greece", label: "Yunanistan" },
-  { value: "Italy", label: "Italya" },
-  { value: "Japan", label: "Japonya" },
-  { value: "Netherlands", label: "Hollanda" },
-  { value: "Portugal", label: "Portekiz" },
-  { value: "Spain", label: "İspanya" },
-  { value: "Switzerland", label: "İsviçre" },
-  { value: "Thailand", label: "Tayland" },
-  { value: "Turkey", label: "Türkiye" },
-  { value: "United Arab Emirates", label: "Birleşik Arap Emirlikleri" },
-  { value: "United Kingdom", label: "Birleşik Krallık" },
-  { value: "United States", label: "Amerika Birleşik Devletleri" },
-];
-
-const DISTRICT_OPTIONS_BY_CITY = {
-  Istanbul: [
-    { value: "", label: "Şehir geneli" },
-    { value: "Balat", label: "Balat" },
-    { value: "Besiktas", label: "Beşiktaş" },
-    { value: "Galata", label: "Galata" },
-    { value: "Kadikoy", label: "Kadıköy" },
-    { value: "Karakoy", label: "Karaköy" },
-    { value: "Moda", label: "Moda" },
-    { value: "Nisantasi", label: "Nişantaşı" },
-    { value: "Ortakoy", label: "Ortaköy" },
-    { value: "Sultanahmet", label: "Sultanahmet" },
-    { value: "Uskudar", label: "Üsküdar" },
-  ],
-  Ankara: [
-    { value: "", label: "Şehir geneli" },
-    { value: "Cankaya", label: "Çankaya" },
-    { value: "Kizilay", label: "Kızılay" },
-    { value: "Ulus", label: "Ulus" },
-  ],
-  Izmir: [
-    { value: "", label: "Şehir geneli" },
-    { value: "Alsancak", label: "Alsancak" },
-    { value: "Karsiyaka", label: "Karşıyaka" },
-    { value: "Konak", label: "Konak" },
-  ],
-  London: [
-    { value: "", label: "Şehir geneli" },
-    { value: "Camden", label: "Camden" },
-    { value: "Shoreditch", label: "Shoreditch" },
-    { value: "Westminster", label: "Westminster" },
-  ],
-  Paris: [
-    { value: "", label: "Şehir geneli" },
-    { value: "Le Marais", label: "Le Marais" },
-    { value: "Montmartre", label: "Montmartre" },
-    { value: "Saint-Germain-des-Pres", label: "Saint-Germain-des-Prés" },
-  ],
-};
-
-function getCountryLabel(countryValue) {
-  return COUNTRY_OPTIONS.find((option) => option.value === countryValue)?.label || countryValue;
-}
-
-function getCityLabel(countryValue, cityValue) {
-  return (
-    CITY_OPTIONS_BY_COUNTRY[countryValue]?.find((option) => option.value === cityValue)?.label || cityValue
-  );
-}
-
-function getDistrictLabel(cityValue, districtValue) {
-  return (
-    DISTRICT_OPTIONS_BY_CITY[cityValue]?.find((option) => option.value === districtValue)?.label ||
-    districtValue
-  );
-}
-
-function CategoryPills({ kinds, hideLandmark = false }) {
-  const labels = getPlaceCategoryLabels(kinds).filter(
-    (label) => !(hideLandmark && label === "Öne çıkan yer")
-  );
-  const accent = getCategoryAccent(kinds);
-
-  if (!labels.length) {
-    return <p className="category-fallback">Kategori bilgisi yok</p>;
-  }
-
-  return (
-    <div className="category-pill-row">
-      {labels.map((label) => (
-        <span
-          key={label}
-          className={`category-pill category-pill-${accent.tone}`}
-          style={{
-            "--pill-bg": accent.colors.soft,
-            "--pill-border": accent.colors.border,
-            "--pill-text": accent.colors.text,
-          }}
-        >
-          {label}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 function getTodayIso() {
   const now = new Date();
@@ -259,22 +60,6 @@ function getTodayIso() {
   return local.toISOString().slice(0, 10);
 }
 
-const INTEREST_OPTIONS = [
-  { value: "museums", label: "Muzeler" },
-  { value: "historic", label: "Tarihi Yerler" },
-  { value: "nature", label: "Doga" },
-  { value: "parks", label: "Parklar" },
-  { value: "cafes", label: "Kafeler" },
-  { value: "restaurants", label: "Restoranlar" },
-  { value: "shopping", label: "Alışveriş" },
-  { value: "art", label: "Sanat" },
-];
-
-const INTENSITY_OPTIONS = [
-  { value: "relaxed", label: "Rahat" },
-  { value: "balanced", label: "Dengeli" },
-  { value: "packed", label: "Dolu" },
-];
 
 function haversineKm(a, b) {
   const toRadians = (value) => (value * Math.PI) / 180;
@@ -339,7 +124,7 @@ function normalizePath(pathname, isAuthenticated) {
   if (pathname === "/auth") return "/login";
   if (pathname === "/app") return "/trip";
   if (!pathname || pathname === "/") {
-    return isAuthenticated ? "/trip" : "/login";
+    return isAuthenticated ? "/trip" : "/";
   }
   return pathname;
 }
@@ -353,7 +138,25 @@ function getSectionFromPath(pathname) {
 }
 
 export default function Home() {
+  const { lang, t } = useLanguage();
   const today = getTodayIso();
+
+  const INTEREST_OPTIONS = useMemo(() => [
+    { value: "museums",     label: t("interests_museums") },
+    { value: "historic",    label: t("interests_historic") },
+    { value: "nature",      label: t("interests_nature") },
+    { value: "parks",       label: t("interests_parks") },
+    { value: "cafes",       label: t("interests_cafes") },
+    { value: "restaurants", label: t("interests_restaurants") },
+    { value: "shopping",    label: t("interests_shopping") },
+    { value: "art",         label: t("interests_art") },
+  ], [t]);
+
+  const INTENSITY_OPTIONS = useMemo(() => [
+    { value: "relaxed",  label: t("intensity_relaxed") },
+    { value: "balanced", label: t("intensity_balanced") },
+    { value: "packed",   label: t("intensity_packed") },
+  ], [t]);
   const [authMode, setAuthMode] = useState("login");
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
@@ -368,11 +171,11 @@ export default function Home() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [city, setCity] = useState("Istanbul");
-  const [cityInput, setCityInput] = useState(getCityLabel("Turkey", "Istanbul"));
+  const [cityInput, setCityInput] = useState(getCityLabel("Turkey", "Istanbul", lang));
   const [district, setDistrict] = useState("");
-  const [districtInput, setDistrictInput] = useState(getDistrictLabel("Istanbul", ""));
+  const [districtInput, setDistrictInput] = useState(getDistrictLabel("Istanbul", "", lang));
   const [country, setCountry] = useState("Turkey");
-  const [countryInput, setCountryInput] = useState(getCountryLabel("Turkey"));
+  const [countryInput, setCountryInput] = useState(getCountryLabel("Turkey", lang));
   const [selectedInterests, setSelectedInterests] = useState(["museums"]);
   const [intensity, setIntensity] = useState("balanced");
   const [days, setDays] = useState(1);
@@ -413,17 +216,18 @@ export default function Home() {
   const [highlightedCityIndex, setHighlightedCityIndex] = useState(0);
   const [isDistrictMenuOpen, setIsDistrictMenuOpen] = useState(false);
   const [highlightedDistrictIndex, setHighlightedDistrictIndex] = useState(0);
+  const countryOptions = getCountryOptions(lang);
   const filteredCountryOptions = countryInput
-    ? COUNTRY_OPTIONS.filter((option) =>
+    ? countryOptions.filter((option) =>
         option.label.toLowerCase().includes(countryInput.toLowerCase())
       )
-    : COUNTRY_OPTIONS;
-  const cityOptions = CITY_OPTIONS_BY_COUNTRY[country] || [];
+    : countryOptions;
+  const cityOptions = getCityOptions(country, lang);
   const selectedCountryHasCityOptions = cityOptions.length > 0;
   const filteredCityOptions = cityInput
     ? cityOptions.filter((option) => option.label.toLowerCase().includes(cityInput.toLowerCase()))
     : cityOptions;
-  const districtOptions = DISTRICT_OPTIONS_BY_CITY[city] || [{ value: "", label: "Şehir geneli" }];
+  const districtOptions = getDistrictOptions(city, lang);
   const filteredDistrictOptions = districtInput
     ? districtOptions.filter((option) =>
         option.label.toLowerCase().includes(districtInput.toLowerCase())
@@ -447,15 +251,21 @@ export default function Home() {
       setCityInput(cityOptions[0].label);
     }
     setDistrict("");
-    setDistrictInput("Şehir geneli");
+    setDistrictInput(getDistrictLabel("", "", lang));
     setHighlightedCityIndex(0);
   }, [country]);
 
   useEffect(() => {
     setDistrict("");
-    setDistrictInput(getDistrictLabel(city, ""));
+    setDistrictInput(getDistrictLabel(city, "", lang));
     setHighlightedDistrictIndex(0);
   }, [city]);
+
+  useEffect(() => {
+    setCountryInput(getCountryLabel(country, lang));
+    setCityInput(getCityLabel(country, city, lang));
+    setDistrictInput(getDistrictLabel(city, district, lang));
+  }, [lang]);
 
   useEffect(() => {
     setHighlightedCityIndex(0);
@@ -475,27 +285,27 @@ export default function Home() {
     }
   }, [startDate, today]);
 
-  const visibleCountryOptions = filteredCountryOptions.length ? filteredCountryOptions : COUNTRY_OPTIONS;
+  const visibleCountryOptions = filteredCountryOptions.length ? filteredCountryOptions : countryOptions;
   const visibleCityOptions = filteredCityOptions.length ? filteredCityOptions : cityOptions;
   const visibleDistrictOptions = filteredDistrictOptions.length ? filteredDistrictOptions : districtOptions;
 
   const selectCountryOption = (nextCountry) => {
     setCountry(nextCountry);
-    setCountryInput(getCountryLabel(nextCountry));
+    setCountryInput(getCountryLabel(nextCountry, lang));
     setIsCountryMenuOpen(false);
     setHighlightedCountryIndex(0);
   };
 
   const selectCityOption = (nextCity) => {
     setCity(nextCity);
-    setCityInput(getCityLabel(country, nextCity));
+    setCityInput(getCityLabel(country, nextCity, lang));
     setIsCityMenuOpen(false);
     setHighlightedCityIndex(0);
   };
 
   const selectDistrictOption = (nextDistrict) => {
     setDistrict(nextDistrict);
-    setDistrictInput(getDistrictLabel(city, nextDistrict));
+    setDistrictInput(getDistrictLabel(city, nextDistrict, lang));
     setIsDistrictMenuOpen(false);
     setHighlightedDistrictIndex(0);
   };
@@ -610,6 +420,7 @@ export default function Home() {
         interests: selectedInterests,
         days,
         radius_m: radiusM,
+        ui_language: lang,
       };
       const data = await createPlan(payload);
       setPlaces(data.places || []);
@@ -669,9 +480,9 @@ export default function Home() {
     selectedInterests.includes(option.value)
   );
   const selectedIntensityLabel =
-    INTENSITY_OPTIONS.find((option) => option.value === intensity)?.label || "Dengeli";
+    INTENSITY_OPTIONS.find((option) => option.value === intensity)?.label || t("intensity_balanced");
   const displayLocation = country
-    ? `${district ? `${getDistrictLabel(city, district)}, ` : ""}${getCityLabel(country, city)}, ${getCountryLabel(country)}`
+    ? `${district ? `${getDistrictLabel(city, district, lang)}, ` : ""}${getCityLabel(country, city, lang)}, ${getCountryLabel(country, lang)}`
     : cityInput;
 
   const placesMatch = (a, b) =>
@@ -687,12 +498,12 @@ export default function Home() {
 
     const activePlaces = routeOption.route || [];
     const pool = routeOption.unusedPlaces || [];
-    const currentLabels = getPlaceCategoryLabels(place.kinds, 4);
+    const currentLabels = getPlaceCategoryLabels(place.kinds, 4, lang);
 
     return pool
       .filter((candidate) => !activePlaces.some((activePlace) => placesMatch(activePlace, candidate)))
       .map((candidate) => {
-        const candidateLabels = getPlaceCategoryLabels(candidate.kinds, 4);
+        const candidateLabels = getPlaceCategoryLabels(candidate.kinds, 4, lang);
         const sharedLabels = candidateLabels.filter((label) => currentLabels.includes(label)).length;
         const distance = haversineKm(place, candidate);
         return {
@@ -797,7 +608,7 @@ export default function Home() {
       setCountry("");
       setCountryInput("");
       setDistrict("");
-      setDistrictInput("Şehir geneli");
+      setDistrictInput(getDistrictLabel("", "", lang));
       setSelectedInterests(saved.interests);
       setIntensity(savedPlan.intensity || "balanced");
       setDays(saved.days);
@@ -958,6 +769,22 @@ export default function Home() {
     }
   };
 
+  const handleGoogleLogin = async (tokenResponse) => {
+    setAuthMessage("");
+    try {
+      const authResult = await loginWithGoogle(tokenResponse.access_token);
+      setAuthToken(authResult.access_token);
+      setRefreshTokenValue(authResult.refresh_token);
+      setCurrentUser(authResult.user);
+      setProfileName(authResult.user.name);
+      window.localStorage.setItem("tripwise_auth_token", authResult.access_token);
+      window.localStorage.setItem("tripwise_refresh_token", authResult.refresh_token);
+      navigate("/trip");
+    } catch (err) {
+      setAuthMessage(err.message || t("errorDefault"));
+    }
+  };
+
   const handleLogout = async () => {
     if (refreshTokenValue) {
       try {
@@ -1033,7 +860,9 @@ export default function Home() {
           setDetailFavorite(null);
           setSidebarMode("favorites-list");
         }
-        setSaveMessage(`${getDisplayPlaceName(place)} favorilerden kaldirildi.`);
+        setSaveMessage(lang === "en"
+          ? `${getDisplayPlaceName(place, lang)} removed from favorites.`
+          : `${getDisplayPlaceName(place, lang)} favorilerden kaldırıldı.`);
       } else {
         await createFavorite(
           {
@@ -1044,7 +873,9 @@ export default function Home() {
           },
           authToken
         );
-        setSaveMessage(`${getDisplayPlaceName(place)} favorilere eklendi.`);
+        setSaveMessage(lang === "en"
+          ? `${getDisplayPlaceName(place, lang)} added to favorites.`
+          : `${getDisplayPlaceName(place, lang)} favorilere eklendi.`);
       }
       await loadFavorites();
     } catch (favoriteErr) {
@@ -1214,6 +1045,7 @@ export default function Home() {
       newPassword={newPassword}
       setNewPassword={setNewPassword}
       onAuthSubmit={handleAuthSubmit}
+      onGoogleLogin={handleGoogleLogin}
       onProfileUpdate={handleProfileUpdate}
       onPasswordChange={handlePasswordChange}
       onLogout={handleLogout}
@@ -1270,8 +1102,8 @@ export default function Home() {
     visibleCountryOptions,
     visibleCityOptions,
     visibleDistrictOptions,
-    cityPlaceholder: `${getCountryLabel(country) || "Ulke"} için şehir ara`,
-    districtPlaceholder: `${getCityLabel(country, city) || cityInput} için bölge ara`,
+    cityPlaceholder: t("citySearchFor")(getCountryLabel(country, lang) || t("country")),
+    districtPlaceholder: t("districtSearchFor")(getCityLabel(country, city, lang) || cityInput),
   };
 
   const sidebarHandlers = {
@@ -1286,15 +1118,15 @@ export default function Home() {
     openCityMenu: () => setIsCityMenuOpen(true),
     openDistrictMenu: () => setIsDistrictMenuOpen(true),
     closeCountryMenu: () => {
-      setCountryInput(getCountryLabel(country));
+      setCountryInput(getCountryLabel(country, lang));
       window.setTimeout(() => setIsCountryMenuOpen(false), 120);
     },
     closeCityMenu: () => {
-      setCityInput(getCityLabel(country, city));
+      setCityInput(getCityLabel(country, city, lang));
       window.setTimeout(() => setIsCityMenuOpen(false), 120);
     },
     closeDistrictMenu: () => {
-      setDistrictInput(getDistrictLabel(city, district));
+      setDistrictInput(getDistrictLabel(city, district, lang));
       window.setTimeout(() => setIsDistrictMenuOpen(false), 120);
     },
     setCountryInput: (value) => {
@@ -1467,6 +1299,23 @@ export default function Home() {
   }
 
   if (!currentUser) {
+    if (pathname === "/") {
+      return (
+        <Landing
+          onGetStarted={() => {
+            setAuthMode("register");
+            setAuthMessage("");
+            navigate("/login");
+          }}
+          onSignIn={() => {
+            setAuthMode("login");
+            setAuthMessage("");
+            navigate("/login");
+          }}
+        />
+      );
+    }
+
     return (
       <AuthPage
         authMode={authMode}
@@ -1481,14 +1330,37 @@ export default function Home() {
         setAuthPasswordConfirm={setAuthPasswordConfirm}
         authMessage={authMessage}
         onSubmit={handleAuthSubmit}
+        onGoogleLogin={handleGoogleLogin}
       />
     );
   }
+
+  const sidebarNav = (
+    <nav className="sidebar-nav">
+      {[
+        { key: "routes", label: "Rotalar" },
+        { key: "saved", label: "Kayıtlı" },
+        { key: "favorites", label: "Favoriler" },
+        { key: "ai", label: "AI" },
+        { key: "hotels", label: "Oteller" },
+      ].map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          className={`sidebar-nav-item ${activeSection === key ? "is-active" : ""}`}
+          onClick={() => handleSectionChange(key)}
+        >
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
 
   return (
     <main className="page-shell page-shell-split">
       {topBar}
       <SplitViewLayout
+        nav={sidebarNav}
         sidebar={sidebarContent}
         map={
           <div className="map-background-stage">

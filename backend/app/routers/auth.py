@@ -5,10 +5,14 @@ from typing import Optional
 
 from fastapi import APIRouter, Header, HTTPException
 
+from ..core.config import settings
 from ..core.database import get_connection
+import requests as http_requests
+
 from ..schemas.plan import (
     AuthRequest,
     AuthResponse,
+    GoogleAuthRequest,
     PasswordChangeRequest,
     ProfileUpdateRequest,
     RefreshTokenRequest,
@@ -37,6 +41,7 @@ def _row_to_user(row):
         name=row["name"],
         email=row["email"],
         created_at=row["created_at"],
+        has_password=bool(row["password_hash"]),
     )
 
 
@@ -80,7 +85,7 @@ def get_current_user_row(authorization: Optional[str]):
 
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id, name, email, created_at FROM users WHERE id = ?",
+            "SELECT id, name, email, password_hash, created_at FROM users WHERE id = ?",
             (user_id,),
         ).fetchone()
 
@@ -113,7 +118,7 @@ def register(payload: AuthRequest):
             conn.commit()
             user_id = cursor.lastrowid
             row = conn.execute(
-                "SELECT id, name, email, created_at FROM users WHERE id = ?",
+                "SELECT id, name, email, password_hash, created_at FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
             user = _row_to_user(row)
@@ -167,7 +172,7 @@ def refresh_token(payload: RefreshTokenRequest):
             raise HTTPException(status_code=401, detail="Refresh token expired")
 
         row = conn.execute(
-            "SELECT id, name, email, created_at FROM users WHERE id = ?",
+            "SELECT id, name, email, password_hash, created_at FROM users WHERE id = ?",
             (session_row["user_id"],),
         ).fetchone()
         if row is None:
@@ -221,7 +226,7 @@ def update_profile(payload: ProfileUpdateRequest, authorization: Optional[str] =
         conn.execute("UPDATE users SET name = ? WHERE id = ?", (name, user["id"]))
         conn.commit()
         row = conn.execute(
-            "SELECT id, name, email, created_at FROM users WHERE id = ?",
+            "SELECT id, name, email, password_hash, created_at FROM users WHERE id = ?",
             (user["id"],),
         ).fetchone()
 
@@ -251,3 +256,59 @@ def change_password(payload: PasswordChangeRequest, authorization: Optional[str]
         conn.commit()
 
     return {"status": "password_updated"}
+
+
+@router.post("/google", response_model=AuthResponse)
+def google_auth(payload: GoogleAuthRequest):
+    resp = http_requests.get(
+        "https://www.googleapis.com/oauth2/v2/userinfo",
+        headers={"Authorization": f"Bearer {payload.access_token}"},
+        timeout=10,
+    )
+    if not resp.ok:
+        raise HTTPException(status_code=401, detail="Invalid Google token")
+
+    idinfo = resp.json()
+    google_id = idinfo.get("id")
+    email = (idinfo.get("email") or "").strip().lower()
+    name = idinfo.get("name") or email.split("@")[0]
+
+    if not google_id or not email:
+        raise HTTPException(status_code=401, detail="Google account missing required fields")
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    with get_connection() as conn:
+        # Find by google_id first, then fall back to email match
+        row = conn.execute(
+            "SELECT id, name, email, password_hash, created_at FROM users WHERE google_id = ?",
+            (google_id,),
+        ).fetchone()
+
+        if row is None:
+            row = conn.execute(
+                "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
+                (email,),
+            ).fetchone()
+            if row is not None:
+                # Existing email account — link google_id
+                conn.execute(
+                    "UPDATE users SET google_id = ? WHERE id = ?",
+                    (google_id, row["id"]),
+                )
+            else:
+                # New user
+                cursor = conn.execute(
+                    "INSERT INTO users (name, email, password_hash, google_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (name, email, "", google_id, created_at),
+                )
+                conn.commit()
+                row = conn.execute(
+                    "SELECT id, name, email, password_hash, created_at FROM users WHERE id = ?",
+                    (cursor.lastrowid,),
+                ).fetchone()
+
+        user = _row_to_user(row)
+        auth_response = _build_auth_response(conn, user)
+        conn.commit()
+
+    return auth_response

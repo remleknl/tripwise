@@ -1,19 +1,18 @@
 import { useState } from "react";
+import { useGoogleLogin } from "@react-oauth/google";
 import tripwiseLogo from "../assets/tripwise-mark.jpeg";
+import { useLanguage } from "../i18n/LanguageContext";
 
 function getAuthMessageText(authMessage) {
   if (!authMessage) {
     return "";
   }
-
   if (typeof authMessage === "string") {
     return authMessage;
   }
-
   if (typeof authMessage === "object") {
     return authMessage.message || authMessage.detail || "Bir sorun oluştu.";
   }
-
   return String(authMessage);
 }
 
@@ -35,19 +34,25 @@ export default function TopBar({
   newPassword,
   setNewPassword,
   onAuthSubmit,
+  onGoogleLogin,
   onProfileUpdate,
   onPasswordChange,
   onLogout,
-  activeSection = "routes",
-  onSectionChange,
 }) {
+  const { t, lang, setLang } = useLanguage();
   const [isPanelOpen, setIsPanelOpen] = useState(false);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isPasswordOpen, setIsPasswordOpen] = useState(false);
+  const [isLangOpen, setIsLangOpen] = useState(false);
+
+  const googleLogin = useGoogleLogin({
+    onSuccess: (tokenResponse) => onGoogleLogin?.(tokenResponse),
+    onError: () => {},
+    flow: "implicit",
+  });
   const authMessageText = getAuthMessageText(authMessage);
   const isErrorMessage =
     authMessageText &&
-    ["hata", "olustu", "oluştu", "gecellenemedi", "güncellenemedi", "dogrulama", "doğrulama"].some(
+    ["hata", "olustu", "oluştu", "güncellenemedi", "dogrulama", "doğrulama", "error", "failed"].some(
       (token) => authMessageText.toLowerCase().includes(token)
     );
 
@@ -61,61 +66,20 @@ export default function TopBar({
             <img className="brand-logo" src={tripwiseLogo} alt="TripWise" />
             <div className="brand-copy">
               <span className="brand-mark">TripWise</span>
-              <span className="brand-sub">smart route planner</span>
+              <span className="brand-sub">{t("brandSub")}</span>
             </div>
           </div>
         </div>
-
-        <nav className="topbar-nav">
-          <button
-            type="button"
-            className={`topbar-nav-item ${activeSection === "routes" ? "is-active" : ""}`}
-            onClick={() => onSectionChange?.("routes")}
-          >
-            Rotalar
-          </button>
-          <button
-            type="button"
-            className={`topbar-nav-item ${activeSection === "saved" ? "is-active" : ""}`}
-            onClick={() => onSectionChange?.("saved")}
-          >
-            Kayıtlı Planlar
-          </button>
-          <button
-            type="button"
-            className={`topbar-nav-item ${activeSection === "favorites" ? "is-active" : ""}`}
-            onClick={() => onSectionChange?.("favorites")}
-          >
-            Favoriler
-          </button>
-          <button
-            type="button"
-            className={`topbar-nav-item ${activeSection === "ai" ? "is-active" : ""}`}
-            onClick={() => onSectionChange?.("ai")}
-          >
-            AI
-          </button>
-          <button
-            type="button"
-            className={`topbar-nav-item ${activeSection === "hotels" ? "is-active" : ""}`}
-            onClick={() => onSectionChange?.("hotels")}
-          >
-            Hotels
-          </button>
-        </nav>
 
         <div className="topbar-user">
           <button type="button" className="account-trigger" onClick={togglePanel}>
             <div className="topbar-user-info">
               {currentUser ? (
-                <>
-                  <strong>{currentUser.name}</strong>
-                  <span>{currentUser.email}</span>
-                </>
+                <strong>{currentUser.name}</strong>
               ) : (
                 <>
-                  <strong>Hesap</strong>
-                  <span>Giriş yap veya kayıt ol</span>
+                  <strong>{t("account")}</strong>
+                  <span>{t("signInOrRegister")}</span>
                 </>
               )}
             </div>
@@ -134,127 +98,152 @@ export default function TopBar({
                   <span>{currentUser.email}</span>
                 </div>
 
-                <section className="account-section-card">
-                  <button
-                    type="button"
-                    className="account-section-toggle"
-                    onClick={() => setIsProfileOpen((current) => !current)}
-                  >
-                    <div className="account-section-head">
-                      <h3>Profil Güncelle</h3>
-                      <p>Gorunen adini guncelle.</p>
-                    </div>
-                    <span className={`account-chevron ${isProfileOpen ? "is-open" : ""}`}>⌄</span>
-                  </button>
-                  {isProfileOpen && (
-                    <form className="auth-form" onSubmit={onProfileUpdate}>
-                      <label className="field">
-                        <span>Ad Soyad</span>
-                        <input value={profileName} onChange={(e) => setProfileName(e.target.value)} />
-                      </label>
-                      <button className="secondary-button" type="submit">
-                        Profili Güncelle
-                      </button>
-                    </form>
-                  )}
-                </section>
-
-                <section className="account-section-card">
-                  <button
-                    type="button"
-                    className="account-section-toggle"
-                    onClick={() => setIsPasswordOpen((current) => !current)}
-                  >
-                    <div className="account-section-head">
-                      <h3>Şifre Değiştir</h3>
-                      <p>Mevcut sifreni dogrulayip yeni sifre belirle.</p>
-                    </div>
-                    <span className={`account-chevron ${isPasswordOpen ? "is-open" : ""}`}>⌄</span>
-                  </button>
-                  {isPasswordOpen && (
-                    <form className="auth-form" onSubmit={onPasswordChange}>
-                      <label className="field">
-                        <span>Mevcut Şifre</span>
-                        <input
-                          value={currentPassword}
-                          onChange={(e) => setCurrentPassword(e.target.value)}
-                          type="password"
-                        />
-                      </label>
-                      <label className="field">
-                        <span>Yeni Şifre</span>
-                        <input
-                          value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
-                          type="password"
-                        />
-                      </label>
-                      <div className="topbar-actions">
-                        <button className="secondary-button" type="submit">
-                          Şifreyi Değiştir
-                        </button>
+                {currentUser?.has_password && (
+                  <section className="account-section-card">
+                    <button
+                      type="button"
+                      className="account-section-toggle"
+                      onClick={() => setIsPasswordOpen((c) => !c)}
+                    >
+                      <div className="account-section-head">
+                        <h3>{t("changePassword")}</h3>
                       </div>
-                    </form>
+                      <span className={`account-chevron ${isPasswordOpen ? "is-open" : ""}`}>⌄</span>
+                    </button>
+                    {isPasswordOpen && (
+                      <form className="auth-form" onSubmit={onPasswordChange}>
+                        <label className="field">
+                          <span>{t("currentPassword")}</span>
+                          <input value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} type="password" />
+                        </label>
+                        <label className="field">
+                          <span>{t("newPassword")}</span>
+                          <input value={newPassword} onChange={(e) => setNewPassword(e.target.value)} type="password" />
+                        </label>
+                        <button className="secondary-button" type="submit">{t("changePasswordBtn")}</button>
+                      </form>
+                    )}
+                  </section>
+                )}
+
+                <section className="account-section-card">
+                  <button
+                    type="button"
+                    className="account-section-toggle"
+                    onClick={() => setIsLangOpen((c) => !c)}
+                  >
+                    <div className="account-section-head">
+                      <h3>{t("languageLabel")}</h3>
+                    </div>
+                    <span className="account-lang-current">{lang === "tr" ? "🇹🇷 TR" : "🇬🇧 EN"}</span>
+                  </button>
+                  {isLangOpen && (
+                    <div className="route-switcher">
+                      <button type="button" className={`route-option-button ${lang === "tr" ? "is-active" : ""}`} onClick={() => { setLang("tr"); setIsLangOpen(false); }}>🇹🇷 Türkçe</button>
+                      <button type="button" className={`route-option-button ${lang === "en" ? "is-active" : ""}`} onClick={() => { setLang("en"); setIsLangOpen(false); }}>🇬🇧 English</button>
+                    </div>
                   )}
                 </section>
 
-                <div className="topbar-logout-row">
-                  <button type="button" className="small-button is-danger" onClick={onLogout}>
-                    Çıkış yap
-                  </button>
-                </div>
+                <button type="button" className="small-button is-danger" onClick={onLogout}>
+                  {t("signOut")}
+                </button>
 
                 {authMessageText && (
                   <p className={isErrorMessage ? "save-text is-error" : "save-text"}>{authMessageText}</p>
                 )}
               </div>
             ) : (
-              <form className="auth-form topbar-auth-form" onSubmit={onAuthSubmit}>
-                <div className="route-switcher">
-                  <button
-                    type="button"
-                    className={`route-option-button ${authMode === "login" ? "is-active" : ""}`}
-                    onClick={() => setAuthMode("login")}
-                  >
-                    Giriş
+              <div className="account-grid">
+                <form className="auth-form topbar-auth-form" onSubmit={onAuthSubmit}>
+                  <div className="route-switcher">
+                    <button
+                      type="button"
+                      className={`route-option-button ${authMode === "login" ? "is-active" : ""}`}
+                      onClick={() => setAuthMode("login")}
+                    >
+                      {t("signInTab")}
+                    </button>
+                    <button
+                      type="button"
+                      className={`route-option-button ${authMode === "register" ? "is-active" : ""}`}
+                      onClick={() => setAuthMode("register")}
+                    >
+                      {t("registerTab")}
+                    </button>
+                  </div>
+                  {authMode === "register" && (
+                    <label className="field">
+                      <span>{t("fullName")}</span>
+                      <input value={authName} onChange={(e) => setAuthName(e.target.value)} />
+                    </label>
+                  )}
+                  <label className="field">
+                    <span>{t("email")}</span>
+                    <input
+                      value={authEmail}
+                      onChange={(e) => setAuthEmail(e.target.value)}
+                      type="email"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{t("password")}</span>
+                    <input
+                      value={authPassword}
+                      onChange={(e) => setAuthPassword(e.target.value)}
+                      type="password"
+                    />
+                  </label>
+                  <button className="submit-button" type="submit">
+                    {authMode === "register" ? t("registerBtn") : t("signInBtn")}
                   </button>
+                  {authMessageText && (
+                    <p className={isErrorMessage ? "save-text is-error" : "save-text"}>{authMessageText}</p>
+                  )}
+                </form>
+
+                <div className="google-login-wrap">
+                  <div className="google-login-divider">
+                    <span>{lang === "tr" ? "veya" : "or"}</span>
+                  </div>
                   <button
                     type="button"
-                    className={`route-option-button ${authMode === "register" ? "is-active" : ""}`}
-                    onClick={() => setAuthMode("register")}
+                    className="google-login-button"
+                    onClick={() => googleLogin()}
                   >
-                    Kayıt Ol
+                    <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4"/>
+                      <path d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z" fill="#34A853"/>
+                      <path d="M3.964 10.706A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.706V4.962H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.038l3.007-2.332z" fill="#FBBC05"/>
+                      <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.962L3.964 6.294C4.672 4.167 6.656 3.58 9 3.58z" fill="#EA4335"/>
+                    </svg>
+                    {lang === "tr" ? "Google ile devam et" : "Continue with Google"}
                   </button>
                 </div>
-                {authMode === "register" && (
-                  <label className="field">
-                    <span>Ad Soyad</span>
-                    <input value={authName} onChange={(e) => setAuthName(e.target.value)} />
-                  </label>
-                )}
-                <label className="field">
-                  <span>E-posta</span>
-                  <input
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    type="email"
-                  />
-                </label>
-                <label className="field">
-                  <span>Şifre</span>
-                  <input
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    type="password"
-                  />
-                </label>
-                <button className="submit-button" type="submit">
-                  {authMode === "register" ? "Kayıt Ol" : "Giriş Yap"}
-                </button>
-                {authMessageText && (
-                  <p className={isErrorMessage ? "save-text is-error" : "save-text"}>{authMessageText}</p>
-                )}
-              </form>
+
+                {/* ── Language Settings (logged-out) ── */}
+                <section className="account-section-card">
+                  <div className="account-section-head" style={{ padding: "12px 0 8px" }}>
+                    <h3>{t("languageLabel")}</h3>
+                  </div>
+                  <div className="route-switcher">
+                    <button
+                      type="button"
+                      className={`route-option-button ${lang === "tr" ? "is-active" : ""}`}
+                      onClick={() => setLang("tr")}
+                    >
+                      🇹🇷 Türkçe
+                    </button>
+                    <button
+                      type="button"
+                      className={`route-option-button ${lang === "en" ? "is-active" : ""}`}
+                      onClick={() => setLang("en")}
+                    >
+                      🇬🇧 English
+                    </button>
+                  </div>
+                </section>
+              </div>
             )}
           </div>
         </div>
